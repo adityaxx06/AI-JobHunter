@@ -4,6 +4,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+PROJECTS_MAX_LENGTH = 6000
+
 
 class ProfileUpdate(BaseModel):
     """Body for patching scalar profile fields (only provided fields change)."""
@@ -14,11 +16,15 @@ class ProfileUpdate(BaseModel):
     preferred_work_mode: Optional[str] = Field(None, max_length=200)
     relocation_allowed: Optional[bool] = None
     minimum_stipend: Optional[int] = Field(None, ge=0)
+    # Free text; needs migration 004. Blank clears it.
+    projects_experience: Optional[str] = Field(None, max_length=PROJECTS_MAX_LENGTH)
 
     @model_validator(mode="after")
     def _require_a_change(self):
         if not self.model_fields_set:
             raise ValueError("provide at least one profile field")
+        if isinstance(self.projects_experience, str):
+            self.projects_experience = self.projects_experience.strip() or None
         return self
 
 

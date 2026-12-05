@@ -197,6 +197,8 @@ export interface ProfileScalar {
   preferred_work_mode: string | null;
   relocation_allowed: boolean;
   minimum_stipend: number | null;
+  /** Free text; present only after migration 004_profile_projects.sql. */
+  projects_experience?: string | null;
 }
 
 export interface ProfileSkill {
@@ -212,6 +214,8 @@ export interface ProfileResponse {
   skills: ProfileSkill[];
   target_roles: ProfileRole[];
   target_locations: ProfileLocation[];
+  /** False until migration 004 adds profiles.projects_experience. */
+  supports_projects_experience?: boolean;
 }
 
 export interface SavedJobIdsResponse {

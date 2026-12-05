@@ -68,7 +68,7 @@ the original site.
   signals lower it), a verdict (Apply, Consider, Review or Avoid), the skills
   you match, the skills you are missing, and a short reason.
 - Jobs are ranked from the stored scores, so browsing the dashboard never
-  calls the AI.
+  calls the AI. Only the apply kit and resume upload do, when you click.
 
 ### Daily email digest
 - Runs at 08:00 and 19:00 through Windows Task Scheduler.
@@ -93,20 +93,37 @@ the original site.
 
 | Page | What it shows |
 |---|---|
-| **Dashboard** | New jobs, AI verdicts, match quality, jobs found per day, top matches, hiring news, top locations and skills to learn |
+| **Dashboard** | New jobs, AI verdicts, match quality, jobs found per day, top matches, hiring news, top locations, skills to learn and recent digest runs |
 | **Jobs** | Every job found, with search, sort and filters (work mode, match %, AI verdict, role, location, trust, job type) |
-| **Job details** | Match gauge, trust score, why it matches, skills to strengthen, the full description, and Apply / Save / Track buttons |
+| **Job details** | Match gauge, trust score, why it matches, skills to strengthen, an apply kit, the full description, and Apply / Save / Track buttons |
 | **Saved** | Bookmarked jobs, with "Mark applied" |
 | **Applications** | A board with Saved, Applied, Assessment, Interview, Offer and Closed columns, plus notes, the date of the next step, a "Follow up" tag after a quiet week and removal |
 | **News** | Hiring news, filterable by type, company and date |
-| **Profile** | Skills, target roles, locations and job preferences |
+| **Profile** | Skills, target roles, locations, job preferences, and your projects and experience |
+
+The sidebar shows when the next email digest is due and how the last run
+went: done, failed, or missed (for example, the laptop was off at 08:00).
+Every run is recorded in `automation/logs/run_history.json`.
 
 Light and dark themes, a `Ctrl+K` quick search, and layouts that work on a
 phone.
 
+### Apply kit
+- On a job's page, **Prepare my application** asks Gemini for help with that
+  one job: why you fit, the skills to put first, gaps with honest advice,
+  resume points rewritten from your projects, a short cover note and likely
+  interview questions. Each part has a Copy button.
+- It runs only when you click, one Gemini call each time. The kit is kept in
+  your browser, so opening the job again costs nothing.
+- The AI only uses facts from your profile. Skills it suggests putting first
+  are checked against your profile, and your name, email and phone are never
+  sent (your name is added to the cover note in the browser).
+- Interview questions open on their own once the job reaches Assessment or
+  Interview on your board.
+
 ### Resume upload
-- Upload a PDF, DOCX or TXT resume and Gemini suggests skills and roles to
-  add to your profile.
+- Upload a PDF, DOCX or TXT resume and Gemini suggests skills, roles and
+  projects to add to your profile.
 - Nothing changes until you review the suggestions and apply them. The file
   is read in memory and never stored.
 
@@ -220,7 +237,9 @@ In the Supabase SQL editor, run these files in order:
 2. `supabase/migrations/002_hiring_news.sql`: hiring news table
 3. `supabase/migrations/003_application_next_step.sql`: the date of an
    application's next step (interview, test or call)
-4. `supabase/seed.sql`: a sample fresher profile that the dashboard uses
+4. `supabase/migrations/004_profile_projects.sql`: the Projects & experience
+   box the apply kit uses for resume points
+5. `supabase/seed.sql`: a sample fresher profile that the dashboard uses
 
 Then copy the database connection string into `.env` as `DATABASE_URL`.
 
@@ -359,8 +378,10 @@ no login. Full request and response details are in the interactive docs at
 | Matches and ranking | `GET /matches/{profile_id}`, `GET /rankings/{profile_id}` |
 | Dashboard | `GET /insights/{profile_id}?days=7\|30\|90`, `GET /news` |
 | Saved jobs | `GET /saved-jobs/{profile_id}`, `GET /saved-jobs/{profile_id}/jobs`, `POST` / `DELETE /saved-jobs/{profile_id}/{job_id}` |
-| Applications | `GET` / `POST /applications/{profile_id}`, `GET` / `PATCH /applications/{profile_id}/{job_id}` |
+| Applications | `GET` / `POST /applications/{profile_id}`, `GET` / `PATCH` / `DELETE /applications/{profile_id}/{job_id}` |
 | Profile | `GET` / `PATCH /profiles/{profile_id}`; add, edit and remove skills, roles and locations; `POST /profiles/{profile_id}/resume/parse` |
+| Apply kit | `POST /apply-kit/{profile_id}/{job_id}` (one Gemini call per request) |
+| Digest runs | `GET /runs` (recent runs, read from `automation/logs/run_history.json`) |
 
 ## Running tests
 
@@ -376,6 +397,10 @@ npm test                           # dashboard tests
 Tests use fakes and never touch real data or paid APIs. Tests against live
 services run only when you opt in with `RUN_GEMINI_LIVE_TESTS=true` or
 `RUN_DB_INTEGRATION_TESTS=true`.
+
+GitHub Actions runs the same tests, plus a type check and a production build
+of the dashboard, on every push and pull request to `master`
+(`.github/workflows/tests.yml`). It needs no secrets.
 
 ## Security and privacy
 

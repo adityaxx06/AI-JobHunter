@@ -26,12 +26,25 @@ import type {
 
 export class ApiError extends Error {
   readonly status: number;
+  /** Machine-readable reason, when the API sent one (e.g. "rate_limited"). */
+  readonly code?: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
   }
+}
+
+/** `{detail: {code, message}}` errors (apply kit) carry a message meant for people. */
+async function explainedError(response: Response): Promise<ApiError | null> {
+  const body = await response.json().catch(() => null);
+  const detail = body && typeof body === "object" ? (body as { detail?: unknown }).detail : null;
+  if (!detail || typeof detail !== "object") return null;
+  const { code, message } = detail as { code?: unknown; message?: unknown };
+  if (typeof message !== "string" || !message.trim()) return null;
+  return new ApiError(response.status, message.trim().slice(0, 300), typeof code === "string" ? code : undefined);
 }
 
 interface QueryParams {
@@ -92,6 +105,8 @@ async function send<T>(
     throw new ApiError(0, "Unable to reach the AI-JobHunter API.");
   }
   if (!response.ok) {
+    const explained = await explainedError(response);
+    if (explained) throw explained;
     if (response.status === 404) throw new ApiError(404, "Not found.");
     if (response.status === 422) throw new ApiError(422, "Invalid request.");
     if (response.status === 503)
@@ -147,6 +162,8 @@ export interface ProfilePatch {
   preferred_work_mode?: string | null;
   relocation_allowed?: boolean;
   minimum_stipend?: number | null;
+  /** Needs migration 004 (the API answers 409 before it). */
+  projects_experience?: string | null;
 }
 
 export function patchProfile(
@@ -471,6 +488,16 @@ export function getNews(
 /** Recent daily runs, newest first (read from the worker's local history file, not the database). */
 export function getRuns(limit = 10): Promise<import("@/types/runs").RunListResponse> {
   return request("/api/runs", { limit });
+}
+
+// --- Apply kit ----------------------------------------------------------------------
+
+/** One Gemini call: tailored application help for one job. Never cached here. */
+export function createApplyKit(
+  jobId: string,
+  profileId: string = DEFAULT_PROFILE_ID,
+): Promise<import("@/types/applyKit").ApplyKitResponse> {
+  return request(`/api/apply-kit/${profileId}/${jobId}`, {}, { method: "POST" });
 }
 
 // --- Dashboard insights -------------------------------------------------------------

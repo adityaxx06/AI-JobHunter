@@ -7,6 +7,7 @@
 import { useRef, useState } from "react";
 import { UploadIcon } from "@/components/ui/icons";
 import { addRole, addSkill, parseResume, patchProfile } from "@/lib/api";
+import { mergeProjects, projectsFromResume } from "@/lib/applyKit";
 import type { ResumeExtraction } from "@/types/job";
 import { BTN_DANGER, BTN_GHOST, BTN_PRIMARY, FieldError, Section } from "./common";
 import type { SaveState } from "./ProfileSaveState";
@@ -16,7 +17,16 @@ const MAX_BYTES = 5 * 1024 * 1024;
 
 type Phase = "idle" | "uploading" | "review" | "applying" | "done";
 
-export function ProfileResume({ onProfileChanged, className }: { onProfileChanged: () => void; className?: string }) {
+export function ProfileResume({
+  onProfileChanged,
+  projectsExperience = null,
+  className,
+}: {
+  onProfileChanged: () => void;
+  /** Current "Projects & experience" text; null before migration 004 (no offer to fill it). */
+  projectsExperience?: string | null;
+  className?: string;
+}) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [extraction, setExtraction] = useState<ResumeExtraction | null>(null);
@@ -26,7 +36,11 @@ export function ProfileResume({ onProfileChanged, className }: { onProfileChange
   const [applyName, setApplyName] = useState(false);
   const [education, setEducation] = useState("");
   const [applyExperience, setApplyExperience] = useState(false);
+  const [projectsText, setProjectsText] = useState("");
+  const [applyProjects, setApplyProjects] = useState(false);
   const [applied, setApplied] = useState<string[]>([]);
+  const canFillProjects = projectsExperience !== null && projectsText !== "";
+  const projectsBoxEmpty = !(projectsExperience ?? "").trim();
   const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -65,6 +79,10 @@ export function ProfileResume({ onProfileChanged, className }: { onProfileChange
       setApplyName(Boolean(next.full_name));
       setEducation(next.education[0] ?? "");
       setApplyExperience(Boolean(next.experience_level));
+      const fromResume = projectsFromResume(next);
+      setProjectsText(fromResume);
+      // Ticked by default only when the box is empty; adding to the user's own text is opt-in.
+      setApplyProjects(Boolean(fromResume) && !(projectsExperience ?? "").trim());
       setApplied([]);
       setPhase("review");
     } catch (err) {
@@ -90,6 +108,10 @@ export function ProfileResume({ onProfileChanged, className }: { onProfileChange
       if (applyExperience && extraction.experience_level) {
         await patchProfile(undefined, { experience_level: extraction.experience_level });
         done.push("experience level");
+      }
+      if (canFillProjects && applyProjects) {
+        await patchProfile(undefined, { projects_experience: mergeProjects(projectsExperience, projectsText) });
+        done.push("projects & experience");
       }
       for (const name of skills) {
         await addSkill(undefined, { skill_name: name });
@@ -243,6 +265,26 @@ export function ProfileResume({ onProfileChanged, className }: { onProfileChange
                 Detected experience: <strong>{extraction.experience_level}</strong>
               </span>
             </label>
+          )}
+
+          {canFillProjects && (
+            <div className="rounded-xl border border-line bg-ink-900 px-3 py-2">
+              <label className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={applyProjects}
+                  disabled={phase === "applying"}
+                  onChange={(event) => setApplyProjects(event.target.checked)}
+                  className="h-4 w-4 accent-chart"
+                />
+                <span className="text-sm text-zinc-200">
+                  {projectsBoxEmpty
+                    ? "Fill your Projects & experience box"
+                    : "Add to your Projects & experience box (your text is kept)"}
+                </span>
+              </label>
+              <p className="mt-1.5 line-clamp-4 whitespace-pre-line pl-7 text-xs leading-relaxed text-fog">{projectsText}</p>
+            </div>
           )}
 
           {extraction.skills.length > 0 && (

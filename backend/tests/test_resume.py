@@ -247,6 +247,26 @@ def test_unconfigured_provider_is_controlled(monkeypatch):
     assert extraction is None and error.code == "ai_unavailable"
 
 
+def test_the_gemini_key_comes_from_the_backend_settings(monkeypatch):
+    """uvicorn reads .env into settings only, never into os.environ."""
+    from app.core import config
+    from app.services import resume_service as service
+
+    fake = _FakeGemini([_intel()])
+    _stub_ai(monkeypatch, fake)
+    seen = {}
+
+    def provider(api_key=None, model=None, **_):
+        seen.update(api_key=api_key, model=model)
+        return fake
+
+    monkeypatch.setattr(sys.modules["ai.providers.gemini"], "GeminiProvider", provider)
+    settings = mock.Mock(gemini_api_key="from-settings", gemini_model="")
+    monkeypatch.setattr(config, "get_settings", lambda: settings)
+    _, error = service.parse_resume_text("text")
+    assert error is None and seen == {"api_key": "from-settings", "model": None}
+
+
 # --- endpoint ----------------------------------------------------------------------------------
 
 

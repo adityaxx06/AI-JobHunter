@@ -1,8 +1,9 @@
 "use client";
 
 // Job detail, two columns on desktop:
-//   left   header · why this job matches · description (headings and lists
-//          recovered from the plain text)
+//   left   header · why this job matches · prepare your application (AI, on
+//          request) · description (headings and lists recovered from the
+//          plain text)
 //   right  your match (gauge, trust, AI verdict) with Apply / Save / Track,
 //          then the job facts. It stays in view while the left side scrolls.
 // On phones the match card follows the header and an Apply bar stays pinned
@@ -10,6 +11,7 @@
 // hides itself when its data is missing.
 import Link from "next/link";
 import { useState } from "react";
+import { ApplyKitCard } from "@/components/jobs/ApplyKit";
 import { ApplyButton, SaveButton } from "@/components/jobs/JobActions";
 import { StatusBadge } from "@/components/applications/StatusBadge";
 import { isFreshPosting } from "@/components/JobCard";
@@ -228,7 +230,7 @@ export function JobDetailView({
         </section>
 
         {/* Match + actions (right column on desktop, sticky) */}
-        <aside className="space-y-4 lg:sticky lg:top-5 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:self-start">
+        <aside className="space-y-4 lg:sticky lg:top-5 lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-start">
           <section aria-labelledby="your-match" className="card p-5">
             <h2 id="your-match" className="widget-title">
               Your match
@@ -362,6 +364,9 @@ export function JobDetailView({
             </div>
           ) : null}
         </Card>
+
+        {/* Apply kit: one AI call when asked */}
+        <ApplyKitCard jobId={job.id} applicationStatus={application?.status ?? null} />
 
         {/* Description */}
         <Card id="job-description" title="Job description">

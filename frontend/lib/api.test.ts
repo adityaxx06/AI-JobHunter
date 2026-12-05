@@ -2,7 +2,7 @@
 // Each test uses its own query parameters, because in-flight entries are
 // module-level state shared across tests.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getHealth, getJobs, getNews } from "@/lib/api";
+import { ApiError, createApplyKit, getHealth, getJobs, getNews } from "@/lib/api";
 
 function deferredFetch() {
   const resolvers: Array<(value: Response) => void> = [];
@@ -81,5 +81,33 @@ describe("api request de-duplication", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     respondAll();
     await Promise.all([stuck, retry]);
+  });
+});
+
+
+describe("api error messages", () => {
+  it("uses the message the API wrote for people, with its code", async () => {
+    const body = { detail: { code: "rate_limited", message: "Gemini's free-tier limit was reached." } };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const error = await createApplyKit("job-1", "profile-1").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 503, code: "rate_limited", message: "Gemini's free-tier limit was reached." });
+    expect(fetchMock.mock.calls[0][0]).toContain("/api/apply-kit/profile-1/job-1");
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST" });
+  });
+
+  it("keeps the generic messages for plain errors", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "database unreachable" }), { status: 503 }))
+      .mockResolvedValueOnce(new Response("not json", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getJobs({ limit: 6, offset: 0 })).rejects.toMatchObject({
+      status: 503,
+      code: undefined,
+      message: "The AI-JobHunter API is temporarily unavailable.",
+    });
+    await expect(getJobs({ limit: 7, offset: 0 })).rejects.toThrow("Something went wrong loading data.");
   });
 });

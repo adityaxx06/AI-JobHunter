@@ -4,6 +4,7 @@ All statements are parameterized (values passed as params, never formatted
 into SQL text).
 """
 
+import time
 from typing import Optional
 
 from app.db import connection as db
@@ -14,11 +15,42 @@ _PROFILE_COLS = (
     "created_at, updated_at"
 )
 
+# profiles.projects_experience arrives with migration 004. Until it exists the
+# column is left out of every query, so the app keeps working without it.
+_PROJECTS = {"supported": False, "checked_at": None}
+_RECHECK_SECONDS = 60
+
+
+class ProjectsUnsupported(RuntimeError):
+    """Raised when saving projects before migration 004 is applied."""
+
+
+def supports_projects_experience() -> bool:
+    """True when the projects_experience column exists. Never raises."""
+    now = time.monotonic()
+    checked_at = _PROJECTS["checked_at"]
+    if _PROJECTS["supported"] or (checked_at is not None and now - checked_at < _RECHECK_SECONDS):
+        return _PROJECTS["supported"]
+    try:
+        row = db.fetch_one(
+            """SELECT 1 AS ok FROM information_schema.columns
+               WHERE table_schema = 'public' AND table_name = 'profiles'
+                 AND column_name = 'projects_experience'""")
+        _PROJECTS["supported"] = bool(row)
+    except Exception:
+        _PROJECTS["supported"] = False
+    _PROJECTS["checked_at"] = now
+    return _PROJECTS["supported"]
+
+
+def _profile_cols() -> str:
+    return _PROFILE_COLS + (", projects_experience" if supports_projects_experience() else "")
+
 
 def get_profile(profile_id: str) -> Optional[dict]:
     """Fetch one profile by id (None when not found)."""
     return db.fetch_one(
-        f"SELECT {_PROFILE_COLS} FROM public.profiles WHERE id = %s",
+        f"SELECT {_profile_cols()} FROM public.profiles WHERE id = %s",
         (profile_id,),
     )
 
@@ -62,8 +94,11 @@ def update_profile(profile_id: str, **fields) -> Optional[dict]:
         "preferred_work_mode",
         "relocation_allowed",
         "minimum_stipend",
+        "projects_experience",
     }
     updates = {k: v for k, v in fields.items() if k in allowed}
+    if "projects_experience" in updates and not supports_projects_experience():
+        raise ProjectsUnsupported("projects_experience needs migration 004")
     if not updates:
         return get_profile(profile_id)
     names = list(updates.keys())
@@ -72,7 +107,7 @@ def update_profile(profile_id: str, **fields) -> Optional[dict]:
     return db.execute(
         f"""UPDATE public.profiles SET {set_clause}
             WHERE id = %s
-            RETURNING {_PROFILE_COLS}""",
+            RETURNING {_profile_cols()}""",
         tuple(params),
     )
 

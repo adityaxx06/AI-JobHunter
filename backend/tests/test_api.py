@@ -788,8 +788,10 @@ def test_get_profile_shape_and_errors():
     with mock.patch.object(repo, "get_profile", return_value=_profile_row()), mock.patch.object(
         repo, "list_profile_skills", return_value=[_skill_row()]), mock.patch.object(
         repo, "list_target_roles", return_value=[_role_row()]), mock.patch.object(
-        repo, "list_target_locations", return_value=[_location_row()]):
+        repo, "list_target_locations", return_value=[_location_row()]), mock.patch.object(
+        repo, "supports_projects_experience", return_value=True):
         body = _client().get(f"/api/profiles/{PID}").json()
+    assert body["supports_projects_experience"] is True
     assert body["profile"]["education"] == "MCA"
     assert body["skills"][0]["skill_name"] == "Java"
     assert body["target_roles"][0]["role_name"] == "Java Developer"
@@ -815,6 +817,67 @@ def test_patch_profile_scalars():
         assert _client().patch(f"/api/profiles/{PID}", json={"education": "x"}).status_code == 404
     with mock.patch.object(repo, "update_profile", side_effect=RuntimeError("down")):
         assert _client().patch(f"/api/profiles/{PID}", json={"education": "x"}).status_code == 503
+
+
+def test_projects_experience_support_is_detected_cached_and_never_raises():
+    from app.db.repositories import profiles as repo
+
+    with mock.patch.object(repo.db, "fetch_one", return_value=None) as probe:
+        assert repo.supports_projects_experience() is False
+        assert repo.supports_projects_experience() is False
+    assert probe.call_count == 1  # a "no" is re-checked only after a minute
+    assert "projects_experience" in probe.call_args.args[0]
+    repo._PROJECTS["checked_at"] -= 61
+    with mock.patch.object(repo.db, "fetch_one", return_value={"ok": 1}):
+        assert repo.supports_projects_experience() is True
+    with mock.patch.object(repo.db, "fetch_one", side_effect=AssertionError("not asked again")):
+        assert repo.supports_projects_experience() is True  # a "yes" is kept
+    repo._PROJECTS.update(supported=False, checked_at=None)
+    with mock.patch.object(repo.db, "fetch_one", side_effect=RuntimeError("down")):
+        assert repo.supports_projects_experience() is False
+
+
+def test_profile_reads_and_writes_projects_only_after_migration_004():
+    import pytest
+
+    from app.db.repositories import profiles as repo
+
+    with mock.patch.object(repo, "supports_projects_experience", return_value=False), mock.patch.object(
+        repo.db, "fetch_one", return_value=_profile_row()) as read:
+        repo.get_profile(PID)
+    assert "projects_experience" not in read.call_args.args[0]
+    with mock.patch.object(repo, "supports_projects_experience", return_value=True), mock.patch.object(
+        repo.db, "fetch_one", return_value=_profile_row()) as read:
+        repo.get_profile(PID)
+    assert "projects_experience" in read.call_args.args[0]
+
+    with mock.patch.object(repo, "supports_projects_experience", return_value=False), mock.patch.object(
+        repo.db, "execute") as write:
+        with pytest.raises(repo.ProjectsUnsupported):
+            repo.update_profile(PID, projects_experience="Built X.")
+    assert write.call_count == 0
+    with mock.patch.object(repo, "supports_projects_experience", return_value=True), mock.patch.object(
+        repo.db, "execute", return_value=_profile_row()) as write:
+        repo.update_profile(PID, projects_experience="Built X.")
+    sql, params = write.call_args.args
+    assert "projects_experience = %s" in sql and "RETURNING" in sql and params == ("Built X.", PID)
+
+
+def test_patch_projects_experience():
+    from app.db.repositories import profiles as repo
+    from app.schemas.profile import PROJECTS_MAX_LENGTH
+
+    url = f"/api/profiles/{PID}"
+    with mock.patch.object(repo, "update_profile", return_value=_profile_row()) as patched:
+        assert _client().patch(url, json={"projects_experience": "  Built X.  "}).status_code == 200
+        assert patched.call_args.kwargs == {"projects_experience": "Built X."}
+        assert _client().patch(url, json={"projects_experience": "   "}).status_code == 200
+        assert patched.call_args.kwargs == {"projects_experience": None}  # blank clears it
+    too_long = "x" * (PROJECTS_MAX_LENGTH + 1)
+    assert _client().patch(url, json={"projects_experience": too_long}).status_code == 422
+    with mock.patch.object(repo, "update_profile", side_effect=repo.ProjectsUnsupported("no column")):
+        refused = _client().patch(url, json={"projects_experience": "Built X."})
+    assert refused.status_code == 409 and "004_profile_projects.sql" in refused.json()["detail"]
 
 
 def test_skill_crud_and_duplicates():

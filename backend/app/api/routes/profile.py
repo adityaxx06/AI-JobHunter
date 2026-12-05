@@ -64,6 +64,8 @@ def read_profile(profile_id: str) -> dict:
             "skills": repo.list_profile_skills(profile_id),
             "target_roles": repo.list_target_roles(profile_id),
             "target_locations": repo.list_target_locations(profile_id),
+            # False until migration 004; the Profile page hides the projects box.
+            "supports_projects_experience": repo.supports_projects_experience(),
         }
     except Exception as exc:
         if getattr(exc, "status_code", None) in (400, 404):
@@ -76,6 +78,9 @@ def patch_profile(profile_id: UUID, body: ProfileUpdate) -> dict:
     """Update scalar profile fields (only provided fields change)."""
     try:
         updated = repo.update_profile(str(profile_id), **body.model_dump(exclude_unset=True))
+    except repo.ProjectsUnsupported:
+        raise HTTPException(status_code=409, detail="projects & experience needs database migration "
+                                                    "004_profile_projects.sql")
     except Exception as exc:
         raise db_unavailable(exc)
     if updated is None:

@@ -194,7 +194,12 @@ def parse_resume_text(text: str):
     from ai.providers.base import AIRequest
     from ai.providers.gemini import GeminiError, GeminiProvider
 
-    provider = GeminiProvider()
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    # The key comes from the backend's settings (.env). uvicorn does not copy
+    # .env into the process environment, so GeminiProvider() alone found no key.
+    provider = GeminiProvider(api_key=settings.gemini_api_key or None, model=settings.gemini_model or None)
     if not provider.is_configured():
         return None, ResumeParseError(
             code="ai_unavailable",

@@ -10,6 +10,7 @@ import { DashboardError } from "@/components/dashboard/DashboardError";
 import { ProfileLocations } from "@/components/profile/ProfileLocations";
 import { ProfileOverview } from "@/components/profile/ProfileOverview";
 import { ProfilePreferences } from "@/components/profile/ProfilePreferences";
+import { ProfileProjects } from "@/components/profile/ProfileProjects";
 import { ProfileResume } from "@/components/profile/ProfileResume";
 import { ProfileRoles } from "@/components/profile/ProfileRoles";
 import { ProfileSaveState, IDLE_SAVE, type SaveState } from "@/components/profile/ProfileSaveState";
@@ -54,6 +55,8 @@ export default function ProfilePage() {
   const [skills, setSkills] = useState<ProfileSkill[]>([]);
   const [roles, setRoles] = useState<ProfileRole[]>([]);
   const [locations, setLocations] = useState<ProfileLocation[]>([]);
+  // False until migration 004; the projects card stays hidden until then.
+  const [supportsProjects, setSupportsProjects] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>(IDLE_SAVE);
   const requestId = useRef(0);
 
@@ -67,6 +70,7 @@ export default function ProfilePage() {
         setSkills(response.skills);
         setRoles(response.target_roles);
         setLocations(response.target_locations);
+        setSupportsProjects(response.supports_projects_experience === true);
         setStatus("ready");
       })
       .catch(() => {
@@ -106,10 +110,16 @@ export default function ProfilePage() {
       <div className="space-y-4">
         <div className="grid gap-4 xl:grid-cols-2">
           <ProfileOverview profile={profile} onSaved={setProfile} onSaveState={setSaveState} />
-          <ProfileResume onProfileChanged={load} />
+          <ProfileResume
+            onProfileChanged={load}
+            projectsExperience={supportsProjects ? (profile.projects_experience ?? "") : null}
+          />
         </div>
         <ProfilePreferences profile={profile} onSaved={setProfile} onSaveState={setSaveState} />
         <ProfileSkills skills={skills} onChanged={setSkills} onSaveState={setSaveState} />
+        {supportsProjects ? (
+          <ProfileProjects profile={profile} onSaved={setProfile} onSaveState={setSaveState} />
+        ) : null}
         <div className="grid gap-4 xl:grid-cols-2">
           <ProfileRoles roles={roles} onChanged={setRoles} onSaveState={setSaveState} />
           <ProfileLocations locations={locations} onChanged={setLocations} onSaveState={setSaveState} />
