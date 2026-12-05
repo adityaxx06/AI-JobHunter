@@ -466,6 +466,13 @@ export function getNews(
   return request("/api/news", { search, company, type, days, limit, offset }, { signal });
 }
 
+// --- Daily runs ---------------------------------------------------------------------
+
+/** Recent daily runs, newest first (read from the worker's local history file, not the database). */
+export function getRuns(limit = 10): Promise<import("@/types/runs").RunListResponse> {
+  return request("/api/runs", { limit });
+}
+
 // --- Dashboard insights -------------------------------------------------------------
 
 /** Aggregates for the dashboard widgets over the last `days` days (7–90). */

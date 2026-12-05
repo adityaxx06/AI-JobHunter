@@ -12,6 +12,7 @@ import { DashboardError } from "@/components/dashboard/DashboardError";
 import { HighlightTiles, LocationBars, NewsSummary, SkillsToLearn } from "@/components/dashboard/InsightWidgets";
 import { JobsFoundChart } from "@/components/dashboard/JobsFoundChart";
 import { ApplyReadyCard, MatchQualityCard, NewJobsCard } from "@/components/dashboard/KpiCards";
+import { RecentRuns } from "@/components/dashboard/RecentRuns";
 import { TopMatchesList } from "@/components/dashboard/TopMatchesList";
 import { WidgetEmpty } from "@/components/dashboard/Widget";
 import { Segmented } from "@/components/ui/Segmented";
@@ -128,6 +129,9 @@ export default function DashboardPage() {
             </>
           ) : null}
         </div>
+
+        {/* Row 4: the scheduled runs (from the worker's local history, works without the database) */}
+        <RecentRuns />
       </div>
     </AppShell>
   );

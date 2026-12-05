@@ -9,6 +9,7 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LastRunStatus } from "@/components/dashboard/RecentRuns";
 import { NAV, isActive } from "@/components/layout/routes";
 import { useNews } from "@/components/providers/NewsProvider";
 import { useSavedJobs } from "@/components/saved/SavedJobsContext";
@@ -168,6 +169,7 @@ export function Sidebar({
             <ClockIcon size={12} /> Next email digest
           </p>
           <p className="mt-0.5 text-sm font-semibold text-zinc-100">{nextDigest}</p>
+          <LastRunStatus onNavigate={onNavigate} />
         </div>
       )}
 

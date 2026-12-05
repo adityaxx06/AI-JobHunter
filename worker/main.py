@@ -394,12 +394,22 @@ def _print_daily_summary(result) -> None:
 
 
 def _run_daily(argv: list) -> None:
+    from datetime import datetime, timezone
+
+    from worker.pipelines import run_history
     from worker.pipelines.daily import DEFAULT_PREVIEW_PATH, run_daily
 
     options = _parse_daily_args(argv)
-    result = run_daily(live=options["live"], send_email=options["send_email"],
-                       include_news=options["include_news"],
-                       preview_path=options["preview"] or DEFAULT_PREVIEW_PATH)
+    started_at = datetime.now(timezone.utc)
+    try:
+        result = run_daily(live=options["live"], send_email=options["send_email"],
+                           include_news=options["include_news"],
+                           preview_path=options["preview"] or DEFAULT_PREVIEW_PATH)
+    except Exception as exc:
+        # The dashboard shows the crash; the traceback still goes to the log.
+        run_history.record_run(run_history.crash_entry(exc, started_at, options["live"]))
+        raise
+    run_history.record_run(run_history.entry_from_result(result))
     _print_daily_summary(result)
     if result.failed:
         sys.exit(1)  # run_daily.ps1 passes this on, so Task Scheduler shows the run as failed

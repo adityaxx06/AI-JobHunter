@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = ""
 
+    # Daily-run history written by the worker (default: automation/logs/run_history.json).
+    run_history_path: str = ""
+
     @property
     def is_database_configured(self) -> bool:
         """True only when a connection string is actually provided."""
