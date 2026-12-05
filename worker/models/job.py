@@ -33,6 +33,7 @@ class DiscoveredJob:
     salary_min: Optional[int] = None
     salary_max: Optional[int] = None
     salary_currency: str = "INR"
+    salary_period: Optional[str] = None  # month | year | week | day | hour (None = not stated)
     skills: list = field(default_factory=list)
     source_type: str = ""
     source_name: str = ""

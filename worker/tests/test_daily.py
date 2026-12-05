@@ -364,8 +364,12 @@ class FakeDeps(daily.DailyDeps):
         self.repo = FakeNewsRepo(news_exists)
         self.mail_ready = mail_ready
         self.ingestion_kwargs = None
+        self.waits = []
+        self.sleep = self.waits.append
+        self.sources_called = 0
 
     def sources(self):
+        self.sources_called += 1
         return [FakeSource(self._jobs)]
 
     def db_configured(self):
@@ -557,3 +561,75 @@ def test_gemini_retries_transient_errors_then_gives_up(monkeypatch):
 
     monkeypatch.delenv("GEMINI_RETRIES", raising=False)
     assert gemini.GeminiProvider(api_key="k").retries == 0  # opt-in only
+
+
+# -- database waits and failed runs ---------------------------------------------------
+
+class FlakyDbDeps(FakeDeps):
+    """Database comes back after `down_for` failed checks (None = never)."""
+
+    def __init__(self, jobs, down_for=None, **kw):
+        super().__init__(jobs, **kw)
+        self.down_for = down_for
+        self.checks = 0
+
+    def db_reachable(self):
+        self.checks += 1
+        return self.down_for is not None and self.checks > self.down_for
+
+
+def test_live_run_waits_then_stops_before_searching_when_db_stays_down(tmp_path, news_on):
+    deps = FlakyDbDeps(_found_jobs(), down_for=None)
+    result = daily.run_daily(live=True, preview_path=str(tmp_path / "p.html"), deps=deps)
+    assert deps.checks == deps.db_wait_attempts == 5
+    assert deps.waits == [60, 60, 60, 60]  # about four minutes of waiting, no wait after the last check
+    assert result.failed and "database unreachable" in result.failure
+    assert deps.sources_called == 0 and deps.saved == [] and deps.sent == [] and deps.alerts == []
+    assert result.email_status == "not sent (database unreachable)"
+    assert not (tmp_path / "p.html").exists()
+
+
+def test_live_run_continues_when_db_comes_back(tmp_path, news_on):
+    deps = FlakyDbDeps(_found_jobs(), down_for=2)
+    result = daily.run_daily(live=True, preview_path=str(tmp_path / "p.html"), deps=deps)
+    assert deps.waits == [60, 60] and not result.failed
+    assert "database reachable after waiting 120s" in result.notes
+    assert deps.sent and deps.alerts == ["job-0"]
+
+
+def test_dry_run_probes_once_without_waiting(tmp_path):
+    deps = FlakyDbDeps(_found_jobs(), down_for=None)
+    result = daily.run_daily(live=False, preview_path=str(tmp_path / "p.html"), deps=deps)
+    assert deps.checks == 1 and deps.waits == [] and not result.failed
+    assert any("database unreachable" in note for note in result.notes)
+    assert (tmp_path / "p.html").exists()
+
+
+def test_send_failure_marks_the_run_failed_and_nothing_as_sent(tmp_path, news_on):
+    class Deps(FakeDeps):
+        def send_email(self, settings, subject, text, html):
+            raise OSError("smtp down")
+
+    deps = Deps(_found_jobs())
+    result = daily.run_daily(live=True, preview_path=str(tmp_path / "p.html"), deps=deps)
+    assert result.failed and result.email_status.startswith("send failed")
+    assert deps.alerts == [] and deps.repo.marked == []
+
+
+def test_persist_note_names_the_real_reason(tmp_path, monkeypatch):
+    monkeypatch.delenv("NEWS_ENABLED", raising=False)
+    result = daily.run_daily(live=True, preview_path=str(tmp_path / "p.html"),
+                             deps=FakeDeps(_found_jobs(), persist=False))
+    assert result.persist_note == "not saved (PERSIST_DISCOVERY is not true)"
+
+
+def test_daily_command_exits_1_on_a_failed_run(monkeypatch, capsys):
+    from worker import main as cli
+    from worker.pipelines import daily as daily_module
+
+    failed = daily_module.DailyResult(live=True, failed=True, failure="database unreachable", email_status="not sent")
+    monkeypatch.setattr(daily_module, "run_daily", lambda **kw: failed)
+    with pytest.raises(SystemExit) as exit_info:
+        cli._run_daily(["--daily", "--live"])
+    assert exit_info.value.code == 1
+    assert "RUN FAILED: database unreachable" in capsys.readouterr().out

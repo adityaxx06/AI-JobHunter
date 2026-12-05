@@ -81,4 +81,6 @@ def load_candidate(profile_id: Optional[str] = None) -> Optional[dict]:
         "locations": locations,  # alias the prefilter reads
         "remote_ok": bool(remote_ok),
         "relocation_ok": bool(profile.get("relocation_allowed", True)),
+        # Not sent to the AI (prompts pick their fields); the email filter uses it.
+        "minimum_stipend": profile.get("minimum_stipend"),
     }

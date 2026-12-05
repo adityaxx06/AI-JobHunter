@@ -134,6 +134,12 @@ def find_existing_job(tx, fingerprint: str, normalized_title: str, normalized_co
     return None
 
 
+def _period(original) -> Optional[str]:
+    """salary_period when it is one of the known units (else None)."""
+    value = getattr(original, "salary_period", None)
+    return value if value in ("month", "year", "week", "day", "hour") else None
+
+
 def insert_job(tx, company_id: Optional[str], norm: NormalizedJob) -> dict:
     """Insert a job row from a normalized job. Returns the new row."""
     original = norm.original
@@ -141,8 +147,8 @@ def insert_job(tx, company_id: Optional[str], norm: NormalizedJob) -> dict:
         """INSERT INTO public.jobs
            (company_id, title, normalized_title, description, location, is_remote,
             employment_type, experience_level, salary_min, salary_max, salary_currency,
-            skills, posted_at, canonical_url, apply_url, status)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, 'active')
+            salary_period, skills, posted_at, canonical_url, apply_url, status)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, 'active')
            RETURNING id, company_id, title, normalized_title""",
         (
             company_id,
@@ -156,6 +162,7 @@ def insert_job(tx, company_id: Optional[str], norm: NormalizedJob) -> dict:
             _as_int(original.salary_min),
             _as_int(original.salary_max),
             original.salary_currency if isinstance(original.salary_currency, str) and original.salary_currency.strip() else "INR",
+            _period(original),
             json.dumps(list(norm.normalized_skills or [])),
             original.posted_at,
             original.apply_url.strip() or None if isinstance(original.apply_url, str) else None,
@@ -173,6 +180,7 @@ _MUTABLE_COLUMNS = (
     "experience_level",
     "salary_min",
     "salary_max",
+    "salary_period",
     "apply_url",
     "canonical_url",
 )
@@ -189,6 +197,7 @@ def _incoming_values(norm: NormalizedJob) -> dict:
         "experience_level": text(original.experience_level),
         "salary_min": _as_int(original.salary_min),
         "salary_max": _as_int(original.salary_max),
+        "salary_period": _period(original),
         "apply_url": text(original.apply_url),
         "canonical_url": text(original.apply_url),
     }

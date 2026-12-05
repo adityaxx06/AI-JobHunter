@@ -23,6 +23,7 @@ from typing import Optional
 
 from worker.processors.filter.geography import india_verdict
 from worker.processors.intelligence.prefilter import prefilter_job
+from worker.processors.normalizer.pay import format_pay, monthly_range
 from worker.processors.ranking import eligibility
 
 
@@ -99,14 +100,16 @@ class DigestSelection:
         self.skipped[reason] = self.skipped.get(reason, 0) + 1
 
 
-def _salary_text(row: dict) -> str:
-    low, high = row.get("salary_min"), row.get("salary_max")
-    currency = row.get("salary_currency") or ""
-    if not isinstance(low, int) and not isinstance(high, int):
-        return ""
-    if isinstance(low, int) and isinstance(high, int) and low != high:
-        return f"{currency} {low:,}–{high:,}".strip()
-    return f"{currency} {(low if isinstance(low, int) else high):,}".strip()
+def _salary_text(row: dict, minimum_stipend: Optional[int] = None) -> str:
+    """"₹15k–20k/month"; "Pay not listed" only when a minimum stipend is set."""
+    text = format_pay(row.get("salary_min"), row.get("salary_max"),
+                      row.get("salary_currency") or "INR", row.get("salary_period"))
+    return text or ("Pay not listed" if minimum_stipend else "")
+
+
+def _minimum_stipend(candidate: dict) -> Optional[int]:
+    value = candidate.get("minimum_stipend")
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
 def _ident(value) -> str:
@@ -135,6 +138,7 @@ def select_digest_jobs(rows: list, candidate: dict, now: datetime = None,
     settings = settings or DigestSettings()
     now = now or datetime.now(timezone.utc)
     candidate = candidate or {}
+    minimum_stipend = _minimum_stipend(candidate)
     selection = DigestSelection()
     seen = set()
     for row in rows or []:
@@ -155,6 +159,14 @@ def select_digest_jobs(rows: list, candidate: dict, now: datetime = None,
         if not pre.eligible_for_ai:
             selection._skip("role/seniority mismatch")
             continue
+        if minimum_stipend:
+            # Known pay below the minimum is left out; unknown pay is kept
+            # (most listings do not state it) and labelled in the email.
+            monthly = monthly_range(row.get("salary_min"), row.get("salary_max"),
+                                    row.get("salary_currency") or "INR", row.get("salary_period"))
+            if monthly is not None and monthly[1] < minimum_stipend:
+                selection._skip("pay below your minimum stipend")
+                continue
         posted = eligibility.parse_posted_at(row.get("posted_at"))
         if posted is not None:
             fresh, _ = eligibility.check_freshness(posted, now, settings.max_age_days)
@@ -195,7 +207,8 @@ def select_digest_jobs(rows: list, candidate: dict, now: datetime = None,
             employment_type=row.get("employment_type") or "", score=int(score),
             score_source=source, trust=int(trust), recommendation=row.get("recommendation") or "",
             reason=reason[:400], strengths=_list(row.get("strengths"))[:3],
-            missing_skills=_list(row.get("missing_skills"))[:3], salary_text=_salary_text(row),
+            missing_skills=_list(row.get("missing_skills"))[:3],
+            salary_text=_salary_text(row, minimum_stipend),
             bucket=bucket, geo_reason=geo_reason,
         )
         (selection.remote if bucket == "remote" else selection.india).append(job)
@@ -240,6 +253,7 @@ def rows_from_normalized(jobs: list) -> list:
             "skills": list(original.skills or []), "apply_url": original.apply_url,
             "posted_at": original.posted_at, "salary_min": original.salary_min,
             "salary_max": original.salary_max, "salary_currency": original.salary_currency,
+            "salary_period": getattr(original, "salary_period", None),
             "company_name": original.company_name, "source_names": [original.source_name],
             "source_types": [original.source_type], "via": raw.get("via") or "",
         })

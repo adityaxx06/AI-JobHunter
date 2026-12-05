@@ -25,6 +25,7 @@ write, never call Gemini, and never send email.
 
 import logging
 import os
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
@@ -67,13 +68,22 @@ class DailyResult:
     email_status: str = ""
     preview_path: str = ""
     notes: list = field(default_factory=list)
+    failed: bool = False
+    failure: str = ""
 
 
 class DailyDeps:
     """Injectable collaborators (tests replace these; defaults are real)."""
 
+    # A live run that finds the database unreachable checks again this many
+    # times, this many seconds apart (the laptop may have just woken up and
+    # Wi-Fi is not back yet). About five minutes in total.
+    db_wait_attempts = 5
+    db_wait_seconds = 60
+
     def __init__(self) -> None:
         self.clock = lambda: datetime.now(timezone.utc)
+        self.sleep = time.sleep
 
     # -- discovery -------------------------------------------------------------
     def sources(self) -> list:
@@ -89,7 +99,10 @@ class DailyDeps:
     def db_reachable(self) -> bool:
         from worker.db import client
 
-        return client.check_connection() == "connected"
+        if client.check_connection() == "connected":
+            return True
+        client.reset_pool()  # the next check starts from a fresh connection
+        return False
 
     def persist_enabled(self) -> bool:
         return _flag("PERSIST_DISCOVERY")
@@ -204,10 +217,17 @@ def _discover(result: DailyResult, deps: DailyDeps) -> list:
     return geo.kept
 
 
-def _persist(result: DailyResult, deps: DailyDeps, jobs: list, can_write: bool) -> None:
+def _persist(result: DailyResult, deps: DailyDeps, jobs: list, can_write: bool,
+             db_ok: bool = True) -> None:
     if not can_write:
-        result.persist_note = "dry run — nothing saved" if not result.live else \
-            "not saved (needs PERSIST_DISCOVERY=true and DATABASE_URL)"
+        if not result.live:
+            result.persist_note = "dry run — nothing saved"
+        elif not deps.db_configured():
+            result.persist_note = "not saved (DATABASE_URL is not set)"
+        elif not db_ok:
+            result.persist_note = "not saved (database unreachable)"
+        else:
+            result.persist_note = "not saved (PERSIST_DISCOVERY is not true)"
         return
     try:
         outcome = deps.persist(jobs)
@@ -310,21 +330,53 @@ def _news(result: DailyResult, deps: DailyDeps, db_ok: bool) -> list:
     return pending
 
 
+def _wait_total(deps: DailyDeps) -> int:
+    return max(0, deps.db_wait_attempts - 1) * deps.db_wait_seconds
+
+
+def _wait_for_database(result: DailyResult, deps: DailyDeps) -> bool:
+    """Probe the database; a live run retries for a few minutes first.
+
+    Dry runs are started by hand, so they probe once instead of making you wait.
+    """
+    attempts = max(1, deps.db_wait_attempts) if result.live else 1
+    for attempt in range(attempts):
+        if deps.db_reachable():
+            if attempt:
+                result.notes.append(f"database reachable after waiting {attempt * deps.db_wait_seconds}s")
+            return True
+        if attempt < attempts - 1:
+            logger.warning("database unreachable (check %d of %d), retrying in %ss",
+                           attempt + 1, attempts, deps.db_wait_seconds)
+            deps.sleep(deps.db_wait_seconds)
+    return False
+
+
 def run_daily(live: bool = False, send_email: bool = True, include_news: bool = True,
               preview_path: str = DEFAULT_PREVIEW_PATH, deps: DailyDeps = None) -> DailyResult:
     deps = deps or DailyDeps()
     now = deps.clock()
     result = DailyResult(live=bool(live), started_at=now)
     db_ok = deps.db_configured()
-    if db_ok and not deps.db_reachable():
-        # One probe instead of a timeout per step; the email still goes out.
+    if db_ok and not _wait_for_database(result, deps):
         db_ok = False
+        if result.live:
+            # Stop before searching: nothing could be saved, scored or marked
+            # as sent, so an email now would repeat later and waste credits.
+            # The next run finds the same jobs (they are still new to the DB).
+            result.failed = True
+            result.failure = ("database unreachable after waiting about "
+                              f"{_wait_total(deps) // 60} minutes (no internet, or the Supabase "
+                              "project is paused); nothing searched, saved or emailed — "
+                              "the next run will pick these jobs up")
+            result.email_status = "not sent (database unreachable)"
+            return result
         result.notes.append("database unreachable — nothing saved, scored or marked as sent; "
                             "check DATABASE_URL and that the Supabase project is not paused")
     can_write = result.live and db_ok and deps.persist_enabled()
 
     kept = _discover(result, deps)
-    _persist(result, deps, kept, can_write)
+    _persist(result, deps, kept, can_write, db_ok)
     tavily_jobs = _tavily(result, deps, db_ok)
     _intelligence(result, deps, db_ok)
 
@@ -385,6 +437,8 @@ def run_daily(live: bool = False, send_email: bool = True, include_news: bool = 
         deps.send_email(mail, digest.subject, digest.text, digest.html)
     except Exception as exc:
         result.email_status = f"send failed: {exc}"
+        result.failed = True
+        result.failure = "the email could not be sent; jobs stay unsent and go out with the next run"
         return result
     result.email_status = f"sent to {len(mail.recipients)} recipient(s)"
     if profile_id and can_write:

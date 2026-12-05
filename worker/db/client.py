@@ -39,8 +39,28 @@ def _pool():
         max_size=3,
         timeout=10,
         kwargs={"connect_timeout": 5},
+        # The Supabase pooler closes idle connections during long steps (AI
+        # scoring takes minutes): test each connection before handing it out
+        # and drop idle ones early instead of failing a query on a dead one.
+        check=ConnectionPool.check_connection,
+        max_idle=120,
     )
     return _POOL
+
+
+def reset_pool() -> None:
+    """Close and forget the pool so the next call connects from scratch.
+
+    Used after a failed probe: a pool created while the network was down can
+    stay stuck retrying in the background, so a fresh one is more reliable.
+    """
+    global _POOL
+    pool, _POOL = _POOL, None
+    if pool is not None:
+        try:
+            pool.close(timeout=2)
+        except Exception as exc:  # closing a broken pool must never raise
+            logger.warning("worker db pool close failed: %s", type(exc).__name__)
 
 
 def fetch_one(sql: str, params: Optional[Sequence[Any]] = None) -> Optional[dict]:

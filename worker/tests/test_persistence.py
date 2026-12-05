@@ -22,7 +22,7 @@ from worker.sources.manual.mock_source import MockSource
 _JOB_INSERT_COLS = (
     "company_id", "title", "normalized_title", "description", "location",
     "is_remote", "employment_type", "experience_level", "salary_min",
-    "salary_max", "salary_currency", "skills", "posted_at",
+    "salary_max", "salary_currency", "salary_period", "skills", "posted_at",
     "canonical_url", "apply_url",
 )
 
@@ -332,3 +332,12 @@ def test_mock_persistence_protection(fakedb):
     assert fakedb.stores["jobs"] == {}
     allowed = repo.persist_discovery_result(DiscoveryResult(jobs=mocks), allow_mock=True)
     assert allowed.inserted_count == 5
+
+
+def test_pay_period_is_saved_with_the_job(fakedb):
+    job = _job()
+    job.original.salary_min, job.original.salary_max, job.original.salary_period = 12_000, 18_000, "month"
+    repo.persist_job(job)
+    row = next(iter(fakedb.stores["jobs"].values()))
+    assert (row["salary_min"], row["salary_max"], row["salary_period"]) == (12_000, 18_000, "month")
+    assert "salary_period" in repo._MUTABLE_COLUMNS

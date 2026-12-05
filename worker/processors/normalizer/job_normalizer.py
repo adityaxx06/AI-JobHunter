@@ -10,6 +10,7 @@ honors explicit location text ("remote") alongside the source flag.
 import re
 
 from worker.models.job import DiscoveredJob, NormalizedJob
+from worker.processors.normalizer.pay import fill_missing_pay
 from worker.utils.job_fingerprint import build_fingerprint
 
 _WS = re.compile(r"\s+")
@@ -126,7 +127,12 @@ def detect_remote(job: DiscoveredJob, normalized_location: str) -> bool:
 
 
 def normalize_job(job: DiscoveredJob) -> NormalizedJob:
-    """Normalize one posting and attach its fingerprint."""
+    """Normalize one posting and attach its fingerprint.
+
+    Pay a source left blank is read from the description when it states it
+    clearly (blanks only; see ``pay.fill_missing_pay``).
+    """
+    fill_missing_pay(job)
     normalized_company = normalize_company_name(job.company_name, job.company_domain)
     normalized_title = normalize_title(job.title)
     normalized_location = normalize_location(job.location or ", ".join(job.locations))

@@ -16,7 +16,7 @@ def load_digest_candidates(profile_id: str, lookback_days: int, limit: int = 400
         """SELECT j.id AS job_id, j.title, j.description, j.location, j.is_remote,
                   j.employment_type, j.experience_level, j.skills, j.apply_url,
                   j.posted_at, j.first_seen_at, j.salary_min, j.salary_max,
-                  j.salary_currency, c.name AS company_name,
+                  j.salary_currency, j.salary_period, c.name AS company_name,
                   m.match_score, m.trust_score, m.recommendation, m.reason,
                   m.strengths, m.missing_skills,
                   (SELECT array_agg(DISTINCT s.source_name)

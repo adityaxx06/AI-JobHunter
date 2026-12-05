@@ -26,6 +26,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from worker.models.job import DiscoveredJob
+from worker.processors.normalizer.pay import parse_pay_text
 from worker.sources.resolver import normalize_url
 
 SOURCE_TYPE = "job_board"
@@ -142,6 +143,13 @@ def parse_job(item: dict, now: datetime = None) -> DiscoveredJob:
     if not schedule:
         found = next((m for m in (_SCHEDULE_RE.search(e) for e in _extensions(item)) if m), None)
         schedule = found.group(1).replace("–", "-").capitalize() if found else ""
+    # Google's own salary line ("₹15K–₹20K a month") is known to be pay, so no
+    # ₹ marker is needed; the description fallback runs later in the normalizer.
+    pay = parse_pay_text(_text(detected.get("salary")), require_marker=False)
+    if pay is None:
+        pay = next((found for found in (parse_pay_text(e, require_marker=False) for e in _extensions(item)
+                                        if re.search(r"\b(a|an|per)\s+(month|year|hour|week|day)\b", e, re.I))
+                    if found), None)
     raw = dict(item)
     raw["via"] = _via(item)
     raw["posted_at_label"] = age_label
@@ -154,7 +162,10 @@ def parse_job(item: dict, now: datetime = None) -> DiscoveredJob:
         is_remote=remote,
         employment_type=schedule,
         description=fix_mojibake(_text(item.get("description"))),
+        salary_min=pay.minimum if pay else None,
+        salary_max=pay.maximum if pay else None,
         salary_currency="INR",
+        salary_period=pay.period if pay else None,
         source_type=SOURCE_TYPE,
         source_name=SOURCE_NAME,
         source_url=share_link or apply_url,

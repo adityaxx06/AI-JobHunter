@@ -339,6 +339,9 @@ def _print_daily_summary(result) -> None:
     print("")
     print(f"## AI-JobHunter daily run ({mode})")
     print("")
+    if getattr(result, "failed", False):
+        print(f"RUN FAILED: {result.failure}")
+        print("")
     print("Sources:")
     for stat in result.source_stats:
         note = f" — {stat['notes'][0]}" if stat.get("notes") else ""
@@ -396,6 +399,8 @@ def _run_daily(argv: list) -> None:
                        include_news=options["include_news"],
                        preview_path=options["preview"] or DEFAULT_PREVIEW_PATH)
     _print_daily_summary(result)
+    if result.failed:
+        sys.exit(1)  # run_daily.ps1 passes this on, so Task Scheduler shows the run as failed
 
 
 def _run_test_email() -> None:
