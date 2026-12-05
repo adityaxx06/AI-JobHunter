@@ -35,3 +35,16 @@ describe("formatRelativeDate", () => {
     expect(formatRelativeDate("garbage", "Posted")).toBeNull();
   });
 });
+
+describe("formatEmploymentType", () => {
+  it("turns API vocabulary into readable labels", async () => {
+    const { formatEmploymentType } = await import("./format");
+    expect(formatEmploymentType("full_time")).toBe("Full-time");
+    expect(formatEmploymentType("FULLTIME")).toBe("Full-time");
+    expect(formatEmploymentType("Part-time")).toBe("Part-time");
+    expect(formatEmploymentType("internship")).toBe("Internship");
+    expect(formatEmploymentType("contractor")).toBe("Contract");
+    expect(formatEmploymentType("  ")).toBeNull();
+    expect(formatEmploymentType(null)).toBeNull();
+  });
+});

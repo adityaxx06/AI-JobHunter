@@ -3,13 +3,16 @@
 // Shared application-status state, mounted once in the root layout next to
 // SavedJobsContext. Loads the profile's tracker rows once (single request)
 // into a jobId -> status map so cards can show status without N+1 fetches.
-// Read-only: status changes happen on detail/tracker screens, never here.
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+// Pages that create or move an application call setJobStatus so every card
+// (Jobs, Saved, Dashboard) shows the new status without a reload.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getApplications } from "@/lib/api";
 import { DEFAULT_PROFILE_ID } from "@/lib/config";
 
 export interface ApplicationStatusState {
   statusByJobId: Map<string, string>;
+  /** Record a status change made elsewhere (null removes the job). */
+  setJobStatus: (jobId: string, status: string | null) => void;
 }
 
 const ApplicationStatusContext = createContext<ApplicationStatusState | null>(null);
@@ -38,7 +41,16 @@ export function ApplicationStatusProvider({ children }: { children: React.ReactN
     };
   }, [profileId]);
 
-  const value = useMemo(() => ({ statusByJobId }), [statusByJobId]);
+  const setJobStatus = useCallback((jobId: string, status: string | null) => {
+    setStatusByJobId((previous) => {
+      const next = new Map(previous);
+      if (status) next.set(jobId, status);
+      else next.delete(jobId);
+      return next;
+    });
+  }, []);
+
+  const value = useMemo(() => ({ statusByJobId, setJobStatus }), [statusByJobId, setJobStatus]);
   return <ApplicationStatusContext.Provider value={value}>{children}</ApplicationStatusContext.Provider>;
 }
 

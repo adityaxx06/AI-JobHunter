@@ -1,96 +1,134 @@
 "use client";
 
-// Main dashboard screen: greeting, stat cards, top opportunities.
-// Handles loading (skeletons), error (retry), empty (polished empty state),
-// and populated states. Client-rendered so `next build` never needs the API.
+// Main dashboard: a grid of widget cards.
+//   Row 1  new jobs · recommended to apply · match quality (meter)
+//   Row 2  top matches list | jobs-found chart + highlight tiles
+//   Row 3  hiring news · where the jobs are · skills to learn
+// The period switch at the top scopes every insight widget below it. Handles
+// loading (skeletons), error (retry), empty and populated states.
+// Client-rendered so `next build` never needs the API.
 import { AppShell } from "@/components/layout/AppShell";
 import { DashboardError } from "@/components/dashboard/DashboardError";
-import { NeedsAttention } from "@/components/dashboard/NeedsAttention";
-import { StatsGrid } from "@/components/dashboard/StatsGrid";
-import { TopOpportunities } from "@/components/dashboard/TopOpportunities";
-import { JobCardSkeleton, StatCardSkeleton } from "@/components/ui/Skeleton";
-import { useDashboard } from "@/hooks/useDashboard";
-import { useApplicationStatus } from "@/components/applications/ApplicationStatusContext";
-import { useSavedJobs } from "@/components/saved/SavedJobsContext";
+import { HighlightTiles, LocationBars, NewsSummary, SkillsToLearn } from "@/components/dashboard/InsightWidgets";
+import { JobsFoundChart } from "@/components/dashboard/JobsFoundChart";
+import { ApplyReadyCard, MatchQualityCard, NewJobsCard } from "@/components/dashboard/KpiCards";
+import { TopMatchesList } from "@/components/dashboard/TopMatchesList";
+import { WidgetEmpty } from "@/components/dashboard/Widget";
+import { Segmented } from "@/components/ui/Segmented";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { PERIODS, type Period, useDashboard } from "@/hooks/useDashboard";
+import { cn } from "@/lib/utils";
 
-function greetingFor(date: Date): string {
-  const hour = date.getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
+const PERIOD_OPTIONS = PERIODS.map((days) => ({ value: days, label: `${days} days` }));
 
-function formatStat(value: number | null): string {
-  return value === null ? "—" : String(value);
+function CardSkeleton({ className }: { className?: string }) {
+  return (
+    <div className={cn("card p-5", className)} aria-hidden="true">
+      <Skeleton className="h-4 w-28" />
+      <Skeleton className="mt-2 h-3 w-40" />
+      <Skeleton className="mt-6 h-10 w-24" />
+      <Skeleton className="mt-4 h-3 w-2/3" />
+    </div>
+  );
 }
 
 export default function DashboardPage() {
-  const { status, stats, topJobs, rankingsFailed, reload } = useDashboard();
-  const {
-    savedIds,
-    pendingId: savePendingId,
-    error: saveError,
-    toggleSave,
-  } = useSavedJobs();
-  const { statusByJobId } = useApplicationStatus();
+  const { status, stats, rankedJobs, topJobs, rankingsFailed, days, setDays, insights, insightsStatus, refreshing, reload } =
+    useDashboard();
+
+  if (status === "error" && insightsStatus === "error") {
+    return (
+      <AppShell title="Dashboard">
+        <DashboardError onRetry={reload} />
+      </AppShell>
+    );
+  }
+
+  const loading = insightsStatus === "loading" || !insights;
 
   return (
     <AppShell title="Dashboard">
-      <div className="animate-rise">
-        <p className="text-[15px] text-fog sm:text-base">
-          {greetingFor(new Date())}, Aditya
+      {/* One filter row; it scopes every insight below. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Segmented<Period>
+          label="Period"
+          layoutId="dashboard-period"
+          size="sm"
+          options={PERIOD_OPTIONS}
+          value={days}
+          onChange={setDays}
+        />
+        <p className="text-xs text-fog" aria-live="polite">
+          {refreshing && insights ? "Updating…" : `Showing jobs found in the last ${days} days`}
         </p>
-        <h2 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
-          Your job intelligence overview
-        </h2>
       </div>
 
-      <div className="mt-6" aria-label="Summary statistics">
-        {status === "loading" ? (
-          <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4">
-            {[0, 1, 2, 3].map((key) => (
-              <StatCardSkeleton key={key} />
+      <div className={cn("mt-4 space-y-4 transition-opacity duration-200", refreshing && insights && "opacity-60")}>
+        {/* Row 1: headline numbers */}
+        {loading ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {[0, 1, 2].map((key) => (
+              <CardSkeleton key={key} />
             ))}
           </div>
-        ) : status === "error" ? (
-          <DashboardError onRetry={reload} />
+        ) : insightsStatus === "error" ? (
+          <WidgetEmpty>Insights couldn&apos;t load right now. Top matches below still work; try again in a moment.</WidgetEmpty>
         ) : (
-          <StatsGrid
-            stats={[
-              { label: "Opportunities", value: formatStat(stats.opportunities), hint: "Discovered jobs" },
-              { label: "Analyzed", value: formatStat(stats.analyzed), hint: "AI-evaluated" },
-              { label: "Top Matches", value: formatStat(stats.topMatches), hint: "Recommended to apply" },
-              { label: "Applications", value: formatStat(stats.applications), hint: "Tracked" },
-            ]}
-          />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <NewJobsCard insights={insights} />
+            <ApplyReadyCard insights={insights} />
+            <MatchQualityCard insights={insights} />
+          </div>
         )}
-      </div>
 
-      {status !== "error" && (
-        <div className="mt-8">
+        {/* Row 2: matches | chart + tiles */}
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           {status === "loading" ? (
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-              {[0, 1].map((key) => (
-                <JobCardSkeleton key={key} />
-              ))}
-            </div>
+            <CardSkeleton className="min-h-[420px]" />
           ) : (
-            <>
-              <TopOpportunities
-                jobs={topJobs}
-                savedIds={savedIds}
-                savePendingId={savePendingId}
-                saveError={saveError}
-                onToggleSave={toggleSave}
-                rankingsFailed={rankingsFailed}
-                onRetryRankings={reload}
-                applicationStatusByJob={statusByJobId}
-              />
-              <NeedsAttention jobs={topJobs} savedIds={savedIds} statusByJobId={statusByJobId} />
-            </>
+            <TopMatchesList jobs={topJobs} rankedJobs={rankedJobs} failed={rankingsFailed} />
           )}
+          <div className="min-w-0 space-y-4">
+            {loading ? (
+              <>
+                <CardSkeleton className="h-[290px]" />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  {[0, 1, 2].map((key) => (
+                    <CardSkeleton key={key} />
+                  ))}
+                </div>
+              </>
+            ) : insights ? (
+              <>
+                <JobsFoundChart insights={insights} />
+                <HighlightTiles insights={insights} bestMatch={topJobs[0] ?? null} applications={stats.applications} />
+              </>
+            ) : null}
+          </div>
         </div>
-      )}
+
+        {/* Row 3: news · locations · skills */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-12">
+          <div className="min-w-0 xl:col-span-3">
+            <NewsSummary className="h-full" />
+          </div>
+          {loading ? (
+            <>
+              <CardSkeleton className="xl:col-span-4" />
+              <CardSkeleton className="lg:col-span-2 xl:col-span-5" />
+            </>
+          ) : insights ? (
+            <>
+              <div className="min-w-0 xl:col-span-4">
+                <LocationBars insights={insights} className="h-full" />
+              </div>
+              <div className="min-w-0 lg:col-span-2 xl:col-span-5">
+                <SkillsToLearn insights={insights} className="h-full" />
+              </div>
+            </>
+          ) : null}
+        </div>
+      </div>
     </AppShell>
   );
 }

@@ -1,29 +1,32 @@
-// Target-role manager: list, add, rename, priority, remove.
+// Target roles as chips, highest priority first (P1 is searched first).
+// Click a chip to change its priority or remove it in the edit bar.
 import { useState } from "react";
 import { addRole, deleteRole, patchRole } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import type { ProfileRole } from "@/types/job";
-import { BTN_DANGER, BTN_GHOST, BTN_PRIMARY, FieldError, INPUT, LABEL, Section } from "./common";
+import { AddField, Chip, ChipTag, EditBar, FieldError, SMALL_BTN, SMALL_SELECT, Section } from "./common";
 import type { SaveState } from "./ProfileSaveState";
 
 export function ProfileRoles({
   roles,
   onChanged,
   onSaveState,
+  className,
 }: {
   roles: ProfileRole[];
   onChanged: (next: ProfileRole[]) => void;
   onSaveState: (state: SaveState) => void;
+  className?: string;
 }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editPriority, setEditPriority] = useState("1");
 
   async function add() {
     const clean = name.trim();
-    if (!clean) {
-      setError("Enter a role name first.");
-      return;
-    }
+    if (!clean) return;
     setBusy(true);
     setError(null);
     onSaveState({ kind: "saving", label: "Adding role…" });
@@ -41,7 +44,6 @@ export function ProfileRoles({
   }
 
   async function remove(id: string) {
-    if (!id) return;
     setBusy(true);
     setError(null);
     try {
@@ -50,6 +52,7 @@ export function ProfileRoles({
         onChanged(roles.filter((role) => role.id !== id));
         onSaveState({ kind: "saved", label: "Role removed." });
       }
+      setEditingId(null);
     } catch {
       setError("Could not remove the role. Try again.");
       onSaveState({ kind: "error", label: "Remove role failed." });
@@ -58,13 +61,15 @@ export function ProfileRoles({
     }
   }
 
-  async function setPriority(role: ProfileRole, priority: number) {
+  async function savePriority(role: ProfileRole) {
+    const priority = Number(editPriority);
     if (!role.id || !Number.isInteger(priority) || priority < 1) return;
     setBusy(true);
     setError(null);
     try {
       const next = await patchRole(undefined, role.id, { priority });
       onChanged(roles.map((item) => (item.id === role.id ? next : item)));
+      setEditingId(null);
       onSaveState({ kind: "saved", label: "Priority updated." });
     } catch {
       setError("Could not update priority. Try again.");
@@ -74,63 +79,71 @@ export function ProfileRoles({
     }
   }
 
-  const sorted = [...roles].sort((a, b) => (a.priority ?? 1) - (b.priority ?? 1));
+  function toggleEdit(role: ProfileRole) {
+    if (!role.id || editingId === role.id) {
+      setEditingId(null);
+      return;
+    }
+    setEditingId(role.id);
+    setEditPriority(String(role.priority ?? 1));
+    setError(null);
+  }
+
+  const sorted = [...roles].sort(
+    (a, b) => (a.priority ?? 1) - (b.priority ?? 1) || a.role_name.localeCompare(b.role_name),
+  );
+  const editing = roles.find((role) => role.id === editingId) ?? null;
+  const maxPriority = Math.max(5, ...roles.map((role) => role.priority ?? 1));
 
   return (
-    <Section title="Target roles" blurb="Roles discovery searches for, highest priority first.">
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="flex-1">
-          <label className={LABEL} htmlFor="role-name">
-            New role
-          </label>
-          <input
-            id="role-name"
-            className={INPUT}
-            value={name}
-            disabled={busy}
-            placeholder="e.g. Java Developer"
-            onChange={(event) => setName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") add();
-            }}
-          />
-        </div>
-        <div className="flex items-end">
-          <button type="button" className={BTN_PRIMARY} disabled={busy || !name.trim()} onClick={add}>
-            {busy ? "Adding…" : "Add role"}
-          </button>
-        </div>
-      </div>
+    <Section className={className} title="Target roles" blurb="Job titles the search looks for. P1 is searched first.">
+      <AddField id="role-name" label="New role" value={name} onChange={setName} onAdd={add} placeholder="Add a role, e.g. Java Developer" busy={busy} />
       <FieldError message={error} />
       {sorted.length === 0 ? (
         <p className="mt-4 text-sm text-fog">No target roles yet.</p>
       ) : (
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-4 flex flex-wrap gap-1.5">
           {sorted.map((role) => (
-            <li
-              key={role.id ?? role.role_name}
-              className="flex flex-wrap items-center gap-2 rounded-lg border border-line-soft bg-ink-850 px-3 py-2"
-            >
-              <span className="min-w-0 flex-1 truncate text-sm font-medium text-zinc-100">{role.role_name}</span>
-              <label className="flex items-center gap-1.5 text-xs text-fog">
-                Priority
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  className="w-16 rounded-lg border border-line bg-ink-900 px-2 py-1 text-xs text-zinc-200 focus:outline-none"
-                  value={role.priority ?? 1}
-                  disabled={busy || !role.id}
-                  onChange={(event) => setPriority(role, Number(event.target.value))}
-                />
-              </label>
-              <button type="button" className={BTN_DANGER} disabled={busy || !role.id} onClick={() => remove(role.id ?? "")}>
-                Remove
-              </button>
+            <li key={role.id ?? role.role_name} className="max-w-full">
+              <Chip
+                selected={editingId !== null && editingId === role.id}
+                onClick={() => toggleEdit(role)}
+                label={`Edit ${role.role_name}, priority ${role.priority ?? 1}`}
+              >
+                <ChipTag className={cn((role.priority ?? 1) === 1 && "bg-accent/[0.18] text-accent-soft")}>P{role.priority ?? 1}</ChipTag>
+                <span className="truncate">{role.role_name}</span>
+              </Chip>
             </li>
           ))}
         </ul>
       )}
+
+      {editing && editing.id ? (
+        <EditBar title={editing.role_name}>
+          <label className="flex items-center gap-1.5 text-xs font-medium text-fog">
+            Priority
+            <select className={SMALL_SELECT} value={editPriority} disabled={busy} onChange={(event) => setEditPriority(event.target.value)}>
+              {Array.from({ length: maxPriority }, (_, index) => index + 1).map((value) => (
+                <option key={value} value={value}>
+                  P{value}
+                  {value === 1 ? " (first)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="ml-auto flex flex-wrap gap-1.5">
+            <button type="button" className={cn(SMALL_BTN, "bg-accent text-accent-ink hover:bg-accent-hover")} disabled={busy} onClick={() => savePriority(editing)}>
+              Save
+            </button>
+            <button type="button" className={cn(SMALL_BTN, "text-fog hover:text-danger")} disabled={busy} onClick={() => remove(editing.id ?? "")}>
+              Remove
+            </button>
+            <button type="button" className={cn(SMALL_BTN, "text-fog hover:text-zinc-100")} disabled={busy} onClick={() => setEditingId(null)}>
+              Cancel
+            </button>
+          </span>
+        </EditBar>
+      ) : null}
     </Section>
   );
 }

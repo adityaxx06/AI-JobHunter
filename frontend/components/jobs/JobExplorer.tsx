@@ -10,18 +10,21 @@ import { ActiveFilters, type ActiveFilter } from "@/components/jobs/ActiveFilter
 import { JobFilters, type FilterValues } from "@/components/jobs/JobFilters";
 import { JobPagination } from "@/components/jobs/JobPagination";
 import { JobCard, toJobCardData } from "@/components/JobCard";
-import { DashboardError } from "@/components/dashboard/DashboardError";
+import { BriefcaseIcon, RefreshIcon } from "@/components/ui/icons";
 import { JobCardSkeleton } from "@/components/ui/Skeleton";
 import { useSavedJobs } from "@/components/saved/SavedJobsContext";
 import { useApplicationStatus } from "@/components/applications/ApplicationStatusContext";
 import { getJobs, getProfile } from "@/lib/api";
 import { DEFAULT_PROFILE_ID } from "@/lib/config";
 import {
+  EMPLOYMENT_OPTIONS,
   EXPLORER_PAGE_SIZE,
   LOCATION_OPTIONS,
+  RECOMMENDATION_OPTIONS,
   ROLE_OPTIONS,
-  SORT_OPTIONS,
+  optionLabel,
 } from "@/lib/filters";
+import { cn } from "@/lib/utils";
 import type { JobListItem, JobSort } from "@/types/job";
 
 const DEFAULTS: FilterValues & { sort: JobSort; page: number } = {
@@ -175,20 +178,20 @@ export function JobExplorer() {
     if (state.remote !== "all")
       list.push({
         key: "remote",
-        label: state.remote === "remote" ? "Remote" : "Not remote",
+        label: state.remote === "remote" ? "Remote" : "On-site",
         onRemove: remove({ remote: "all" }),
       });
     if (state.match) list.push({ key: "match", label: `Match ${state.match}+`, onRemove: remove({ match: "" }) });
     if (state.trust) list.push({ key: "trust", label: `Trust ${state.trust}+`, onRemove: remove({ trust: "" }) });
-    if (state.rec) list.push({ key: "rec", label: state.rec, onRemove: remove({ rec: "" }) });
+    if (state.rec)
+      list.push({ key: "rec", label: `AI says ${optionLabel(RECOMMENDATION_OPTIONS, state.rec)}`, onRemove: remove({ rec: "" }) });
     if (state.employment)
-      list.push({ key: "employment", label: state.employment, onRemove: remove({ employment: "" }) });
-    if (state.sort !== "match")
       list.push({
-        key: "sort",
-        label: state.sort === "trust" ? "Highest Trust" : "Newest",
-        onRemove: remove({ sort: "match" }),
+        key: "employment",
+        label: optionLabel(EMPLOYMENT_OPTIONS, state.employment),
+        onRemove: remove({ employment: "" }),
       });
+    // Sort is always visible in the filter card, so it gets no chip.
     return list;
   }, [state, commit]);
 
@@ -204,110 +207,69 @@ export function JobExplorer() {
 
   return (
     <div>
-      <div className="animate-rise">
-        <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">Jobs</h2>
-        <p className="mt-1 text-sm text-fog sm:text-[15px]">
-          Explore and find your best opportunities
-        </p>
-      </div>
-
+      {/* The page title and description live in the shared header. */}
       <JobFilters
         values={state}
         onChange={(patch) => commit(patch, true)}
+        sort={state.sort}
+        onSort={(sort) => commit({ sort }, true)}
         roleOptions={roleOptions}
         locationOptions={locationOptions}
-        activeCount={activeFilters.length}
       />
 
-      {hasActiveFilters ? (
-        <div className="mt-3">
-          <ActiveFilters filters={activeFilters} onClearAll={clearAll} />
-        </div>
-      ) : null}
-
       <div ref={resultsRef} className="mt-5 scroll-mt-20">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="text-sm text-fog" aria-live="polite">
             {status === "loading" && items.length === 0 ? (
-              "Loading opportunities…"
+              "Loading jobs…"
             ) : (
               <>
-                <span className="font-semibold tabular-nums text-zinc-100">{count}</span>{" "}
-                {count === 1 ? "opportunity" : "opportunities"}
+                <span className="text-base font-semibold tabular-nums text-zinc-50">{count.toLocaleString("en-IN")}</span>{" "}
+                {count === 1 ? "job" : "jobs"}
+                {totalPages > 1 ? ` · page ${state.page} of ${totalPages}` : null}
                 {refreshing ? <span className="text-fog-dim"> · updating…</span> : null}
               </>
             )}
           </p>
-          <label className="inline-flex items-center gap-2 text-sm text-fog">
-            Sort
-            <select
-              value={state.sort}
-              onChange={(event) =>
-                commit({ sort: event.target.value as "match" | "trust" | "newest" }, true)
-              }
-              aria-label="Sort jobs"
-              className="rounded-lg border border-line bg-ink-900 px-2.5 py-1.5 text-sm text-zinc-200 focus:outline-none"
-            >
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ActiveFilters filters={activeFilters} onClearAll={clearAll} />
         </div>
 
         {status === "loading" && items.length === 0 ? (
-          <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-2" aria-label="Loading jobs">
+          <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2" aria-label="Loading jobs">
             {[0, 1, 2, 3].map((key) => (
-              <div key={key} className="rounded-xl2 border border-line bg-ink-900 p-5">
-                <div className="skeleton animate-shimmer h-5 w-2/3 rounded-md" aria-hidden="true" />
-                <div className="skeleton animate-shimmer mt-2 h-4 w-1/2 rounded-md" aria-hidden="true" />
-                <div className="skeleton animate-shimmer mt-4 h-16 w-full rounded-md" aria-hidden="true" />
-              </div>
+              <JobCardSkeleton key={key} />
             ))}
           </div>
         ) : status === "error" ? (
-          <div className="mt-4" role="alert">
-            <div className="flex flex-col items-center rounded-xl2 border border-line bg-ink-900 px-6 py-12 text-center">
-              <h3 className="text-base font-semibold tracking-tight">Unable to load jobs</h3>
-              <p className="mt-1.5 max-w-sm text-sm text-fog">
-                The AI-JobHunter API isn&apos;t responding right now.
-              </p>
-              <button
-                type="button"
-                onClick={() => commit({}, false)}
-                className="mt-4 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
-              >
-                Try Again
-              </button>
-            </div>
-          </div>
-        ) : items.length === 0 && hasActiveFilters ? (
-          <div className="mt-4 flex flex-col items-center rounded-xl2 border border-dashed border-line bg-ink-900/60 px-6 py-14 text-center">
-            <h3 className="text-base font-semibold tracking-tight">No opportunities found</h3>
-            <p className="mt-1.5 max-w-sm text-sm text-fog">
-              Try adjusting your search or filters.
-            </p>
-            <button
-              type="button"
-              onClick={clearAll}
-              className="mt-5 rounded-lg border border-line bg-ink-850 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-ink-800"
-            >
-              Clear filters
+          <div role="alert" className="card mt-4 flex flex-col items-center px-6 py-12 text-center">
+            <h3 className="text-base font-semibold tracking-tight">Couldn&apos;t load jobs</h3>
+            <p className="mt-1.5 max-w-sm text-sm text-fog">The API isn&apos;t responding. Make sure the backend is running, then retry.</p>
+            <button type="button" onClick={() => commit({}, false)} className="btn-ghost mt-5">
+              <RefreshIcon size={15} /> Retry
             </button>
           </div>
         ) : items.length === 0 ? (
-          <div className="mt-4 flex flex-col items-center rounded-xl2 border border-dashed border-line bg-ink-900/60 px-6 py-14 text-center">
-            <h3 className="text-base font-semibold tracking-tight">No opportunities yet</h3>
-            <p className="mt-1.5 max-w-sm text-sm text-fog">
-              AI-JobHunter hasn&apos;t discovered any opportunities yet. Once the
-              discovery pipeline runs, your jobs will appear here.
+          <div className="card mt-4 flex flex-col items-center border-dashed px-6 py-14 text-center shadow-none">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/[0.12] text-accent-soft">
+              <BriefcaseIcon size={18} />
+            </span>
+            <h3 className="mt-4 text-base font-semibold tracking-tight">
+              {hasActiveFilters ? "No jobs match these filters" : "No jobs yet"}
+            </h3>
+            <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-fog">
+              {hasActiveFilters
+                ? "Try a different search, or loosen a filter or two."
+                : "Jobs are collected with every email digest (8 AM and 7 PM), so check back after the next run."}
             </p>
+            {hasActiveFilters ? (
+              <button type="button" onClick={clearAll} className="btn-ghost mt-5">
+                Clear filters
+              </button>
+            ) : null}
           </div>
         ) : (
           <>
-            <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-2">
+            <div className={cn("mt-4 grid grid-cols-1 gap-4 transition-opacity xl:grid-cols-2", refreshing && "opacity-60")}>
               {items.map((item) => (
                 <JobCard
                   key={item.id}

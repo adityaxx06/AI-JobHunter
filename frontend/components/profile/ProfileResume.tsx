@@ -5,6 +5,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { UploadIcon } from "@/components/ui/icons";
 import { addRole, addSkill, parseResume, patchProfile } from "@/lib/api";
 import type { ResumeExtraction } from "@/types/job";
 import { BTN_DANGER, BTN_GHOST, BTN_PRIMARY, FieldError, Section } from "./common";
@@ -15,7 +16,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 
 type Phase = "idle" | "uploading" | "review" | "applying" | "done";
 
-export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => void }) {
+export function ProfileResume({ onProfileChanged, className }: { onProfileChanged: () => void; className?: string }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [extraction, setExtraction] = useState<ResumeExtraction | null>(null);
@@ -123,8 +124,9 @@ export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => vo
 
   return (
     <Section
+      className={className}
       title="Resume"
-      blurb="Upload a resume to detect skills and roles. Nothing changes until you review and apply."
+      blurb="Upload it to pick up skills and roles. Nothing changes until you review and apply."
       action={
         saveState.kind !== "idle" ? (
           <span className="text-sm text-positive" role="status">
@@ -137,9 +139,13 @@ export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => vo
         <div>
           <label
             htmlFor="resume-file"
-            className="block cursor-pointer rounded-lg border border-dashed border-line bg-ink-850 px-4 py-6 text-center text-sm text-fog transition-colors hover:border-accent/50 hover:text-zinc-200"
+            className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-accent/50 bg-accent/[0.05] px-4 py-7 text-center text-sm text-fog transition-colors hover:border-accent hover:bg-accent/[0.1] hover:text-zinc-100"
           >
-            Choose PDF / DOCX / TXT (max 5 MB)
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent/[0.16] text-accent-soft">
+              <UploadIcon size={18} />
+            </span>
+            <span className="font-semibold text-zinc-100">Choose your resume</span>
+            <span className="text-xs">PDF, DOCX or TXT, up to 5 MB</span>
             <input
               id="resume-file"
               ref={inputRef}
@@ -152,9 +158,8 @@ export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => vo
               }}
             />
           </label>
-          <p className="mt-2 text-xs text-fog-faint">
-            Supported formats: PDF, DOCX, TXT. The file is processed in memory and discarded — it is
-            never stored.
+          <p className="mt-2 text-xs text-fog-dim">
+            The file is read in memory and thrown away. It is never stored.
           </p>
           <FieldError message={error} />
         </div>
@@ -168,19 +173,19 @@ export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => vo
 
       {(phase === "review" || phase === "applying") && extraction && (
         <div className="space-y-4">
-          <p className="truncate text-xs text-fog-faint" title={fileLabel}>
+          <p className="truncate text-xs text-fog-dim" title={fileLabel}>
             Source file: {fileLabel} — review everything before applying. Existing preferences stay
             untouched.
           </p>
 
           {extraction.full_name && (
-            <label className="flex items-center gap-3 rounded-lg border border-line-soft bg-ink-850 px-3 py-2">
+            <label className="flex items-center gap-3 rounded-xl border border-line bg-ink-900 px-3 py-2">
               <input
                 type="checkbox"
                 checked={applyName}
                 disabled={phase === "applying"}
                 onChange={(event) => setApplyName(event.target.checked)}
-                className="h-4 w-4 accent-[#7C6CFF]"
+                className="h-4 w-4 accent-chart"
               />
               <span className="text-sm text-zinc-200">
                 Detected name: <strong>{extraction.full_name}</strong>
@@ -190,25 +195,25 @@ export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => vo
 
           {extraction.education.length > 0 && (
             <fieldset>
-              <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-fog">
+              <legend className="mb-1.5 text-xs font-medium text-fog">
                 Detected education (pick one, or none)
               </legend>
               <div className="space-y-1.5">
-                <label className="flex items-center gap-3 rounded-lg border border-line-soft bg-ink-850 px-3 py-2">
+                <label className="flex items-center gap-3 rounded-xl border border-line bg-ink-900 px-3 py-2">
                   <input
                     type="radio"
                     name="resume-education"
                     checked={education === ""}
                     disabled={phase === "applying"}
                     onChange={() => setEducation("")}
-                    className="h-4 w-4 accent-[#7C6CFF]"
+                    className="h-4 w-4 accent-chart"
                   />
                   <span className="text-sm text-fog">Keep current education</span>
                 </label>
                 {extraction.education.map((item) => (
                   <label
                     key={item}
-                    className="flex items-center gap-3 rounded-lg border border-line-soft bg-ink-850 px-3 py-2"
+                    className="flex items-center gap-3 rounded-xl border border-line bg-ink-900 px-3 py-2"
                   >
                     <input
                       type="radio"
@@ -216,7 +221,7 @@ export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => vo
                       checked={education === item}
                       disabled={phase === "applying"}
                       onChange={() => setEducation(item)}
-                      className="h-4 w-4 accent-[#7C6CFF]"
+                      className="h-4 w-4 accent-chart"
                     />
                     <span className="text-sm text-zinc-200">{item}</span>
                   </label>
@@ -226,13 +231,13 @@ export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => vo
           )}
 
           {extraction.experience_level && (
-            <label className="flex items-center gap-3 rounded-lg border border-line-soft bg-ink-850 px-3 py-2">
+            <label className="flex items-center gap-3 rounded-xl border border-line bg-ink-900 px-3 py-2">
               <input
                 type="checkbox"
                 checked={applyExperience}
                 disabled={phase === "applying"}
                 onChange={(event) => setApplyExperience(event.target.checked)}
-                className="h-4 w-4 accent-[#7C6CFF]"
+                className="h-4 w-4 accent-chart"
               />
               <span className="text-sm text-zinc-200">
                 Detected experience: <strong>{extraction.experience_level}</strong>
@@ -242,19 +247,19 @@ export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => vo
 
           {extraction.skills.length > 0 && (
             <fieldset>
-              <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-fog">
+              <legend className="mb-1.5 text-xs font-medium text-fog">
                 Detected skills ({skills.length} selected)
               </legend>
               <ul className="grid gap-1.5 sm:grid-cols-2">
                 {extraction.skills.map((skill) => (
                   <li key={skill.name}>
-                    <label className="flex items-center gap-2.5 rounded-lg border border-line-soft bg-ink-850 px-3 py-2">
+                    <label className="flex items-center gap-2.5 rounded-xl border border-line bg-ink-900 px-3 py-2">
                       <input
                         type="checkbox"
                         checked={skills.includes(skill.name)}
                         disabled={phase === "applying"}
                         onChange={(event) => toggle(skills, skill.name, event.target.checked, setSkills)}
-                        className="h-4 w-4 accent-[#7C6CFF]"
+                        className="h-4 w-4 accent-chart"
                       />
                       <span className="truncate text-sm text-zinc-200">{skill.name}</span>
                     </label>
@@ -266,19 +271,19 @@ export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => vo
 
           {extraction.target_roles.length > 0 && (
             <fieldset>
-              <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-fog">
+              <legend className="mb-1.5 text-xs font-medium text-fog">
                 Suggested roles ({roles.length} selected — suggestions only, existing roles kept)
               </legend>
               <ul className="grid gap-1.5 sm:grid-cols-2">
                 {extraction.target_roles.map((role) => (
                   <li key={role}>
-                    <label className="flex items-center gap-2.5 rounded-lg border border-line-soft bg-ink-850 px-3 py-2">
+                    <label className="flex items-center gap-2.5 rounded-xl border border-line bg-ink-900 px-3 py-2">
                       <input
                         type="checkbox"
                         checked={roles.includes(role)}
                         disabled={phase === "applying"}
                         onChange={(event) => toggle(roles, role, event.target.checked, setRoles)}
-                        className="h-4 w-4 accent-[#7C6CFF]"
+                        className="h-4 w-4 accent-chart"
                       />
                       <span className="truncate text-sm text-zinc-200">{role}</span>
                     </label>
@@ -289,7 +294,7 @@ export function ProfileResume({ onProfileChanged }: { onProfileChanged: () => vo
           )}
 
           {(extraction.email || extraction.phone) && (
-            <p className="text-xs text-fog-faint">
+            <p className="text-xs text-fog-dim">
               Contact details detected but never saved to your profile:
               {[extraction.email, extraction.phone].filter(Boolean).join(" · ")}
             </p>

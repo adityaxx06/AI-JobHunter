@@ -62,6 +62,17 @@ export function formatSalary(
   return `Up to ${compactAmount(max as number, code)}`;
 }
 
+/** "full_time" / "FULLTIME" / "internship" -> "Full-time" / "Internship". Empty -> null. */
+export function formatEmploymentType(raw: string | null | undefined): string | null {
+  const words = (raw ?? "").trim().toLowerCase().replace(/[_\s-]+/g, " ").trim();
+  if (!words) return null;
+  const compact = words.replace(/ /g, "");
+  if (compact === "fulltime") return "Full-time";
+  if (compact === "parttime") return "Part-time";
+  if (compact === "contractor") return "Contract";
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** "Chennai · Remote" style location line from real fields only. */
 export function formatWorkMode(location: string | null, isRemote: boolean | null): string | null {
   const place = (location ?? "").trim() || null;

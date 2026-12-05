@@ -10,10 +10,12 @@ export function ProfilePreferences({
   profile,
   onSaved,
   onSaveState,
+  className,
 }: {
   profile: ProfileScalar;
   onSaved: (next: ProfileScalar) => void;
   onSaveState: (state: SaveState) => void;
+  className?: string;
 }) {
   const [experience, setExperience] = useState(profile.experience_level ?? "");
   const [workMode, setWorkMode] = useState(profile.preferred_work_mode ?? "");
@@ -61,6 +63,7 @@ export function ProfilePreferences({
 
   return (
     <Section
+      className={className}
       title="Job preferences"
       blurb="How opportunities are matched and filtered for you."
       action={
@@ -72,7 +75,7 @@ export function ProfilePreferences({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className={LABEL} htmlFor="profile-experience">
-            Experience Level
+            Experience level
           </label>
           <input
             id="profile-experience"
@@ -85,7 +88,7 @@ export function ProfilePreferences({
         </div>
         <div>
           <label className={LABEL} htmlFor="profile-work-mode">
-            Preferred Work Mode
+            Preferred work mode
           </label>
           <input
             id="profile-work-mode"
@@ -96,14 +99,14 @@ export function ProfilePreferences({
             onChange={(event) => setWorkMode(event.target.value)}
           />
         </div>
-        <div className="flex items-center gap-3 rounded-lg border border-line bg-ink-850 px-3 py-2">
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-ink-900 px-3 py-2">
           <input
             id="profile-relocation"
             type="checkbox"
             checked={relocation}
             disabled={busy}
             onChange={(event) => setRelocation(event.target.checked)}
-            className="h-4 w-4 accent-[#7C6CFF]"
+            className="h-4 w-4 accent-chart"
           />
           <label htmlFor="profile-relocation" className="text-sm text-zinc-200">
             Open to relocation
@@ -111,7 +114,7 @@ export function ProfilePreferences({
         </div>
         <div>
           <label className={LABEL} htmlFor="profile-stipend">
-            Minimum Stipend (optional)
+            Minimum stipend (optional)
           </label>
           <input
             id="profile-stipend"

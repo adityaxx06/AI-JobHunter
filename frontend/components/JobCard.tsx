@@ -1,14 +1,17 @@
+"use client";
+
 // Reusable job card (single canonical implementation).
 // Takes a JobCardData view model so dashboard (RankedJob) and explorer
 // (JobListItem) render identically. Displays backend values only — scores are
 // labeled, never recalculated. Null scores render an honest unavailable state.
-import { RecommendationBadge, TrustScore } from "@/components/ui/Score";
-import { ApplyButton, SaveButton } from "@/components/jobs/JobActions";
-import { PinIcon } from "@/components/ui/icons";
-import { statusLabel } from "@/lib/applicationStatus";
-import { formatRelativeDate, formatSalary, formatWorkMode, matchBand } from "@/lib/format";
-import type { JobListItem, RankedJob } from "@/types/job";
 import Link from "next/link";
+import { ApplyButton, SaveButton } from "@/components/jobs/JobActions";
+import { CompanyAvatar, ScoreRing } from "@/components/ui/motion";
+import { RecommendationBadge, TrustScore } from "@/components/ui/Score";
+import { BookmarkIcon, ClockIcon } from "@/components/ui/icons";
+import { statusLabel } from "@/lib/applicationStatus";
+import { formatEmploymentType, formatRelativeDate, formatSalary, formatWorkMode, matchBand } from "@/lib/format";
+import type { JobListItem, RankedJob } from "@/types/job";
 
 export interface JobCardData {
   job_id: string;
@@ -55,6 +58,13 @@ export function toJobCardData(item: RankedJob | JobListItem): JobCardData {
   };
 }
 
+/** Posted within the last two days (only when the date is known). */
+export function isFreshPosting(iso: string | null, now: number = Date.now()): boolean {
+  if (!iso) return false;
+  const time = Date.parse(iso);
+  return Number.isFinite(time) && now - time < 2 * 24 * 60 * 60 * 1000;
+}
+
 export interface JobCardProps {
   job: JobCardData;
   saved: boolean;
@@ -62,105 +72,86 @@ export interface JobCardProps {
   saveError: string | null;
   onToggleSave: () => void;
   applicationStatus?: string | null;
+  /** Extra footer note, e.g. "Saved 2 days ago". */
+  note?: string | null;
+  /** Extra footer button placed before Save (e.g. "Mark applied" on the Saved page). */
+  extraAction?: React.ReactNode;
 }
 
-export function JobCard({ job, saved, savePending, saveError, onToggleSave, applicationStatus }: JobCardProps) {
-  const skills = (job.strengths ?? []).slice(0, 6);
+export function JobCard({
+  job,
+  saved,
+  savePending,
+  saveError,
+  onToggleSave,
+  applicationStatus,
+  note,
+  extraAction,
+}: JobCardProps) {
   const missing = (job.missing_skills ?? []).slice(0, 3);
   const workMode = formatWorkMode(job.location, job.is_remote);
-  const employment = (job.employment_type ?? "").trim() || null;
-  const meta = [employment, workMode].filter(Boolean).join(" · ");
+  const employment = formatEmploymentType(job.employment_type);
   const salary = formatSalary(job.salary_min, job.salary_max, job.salary_currency);
   const band = job.match_score === null ? null : matchBand(job.match_score);
   const postedLabel = formatRelativeDate(job.postedAt, "Posted");
+  const fresh = isFreshPosting(job.postedAt);
   const reasons = (job.reasons ?? []).map((reason) => reason.trim()).filter(Boolean).slice(0, 6);
+  const subtitle = [job.company ?? "Company not listed", workMode].filter(Boolean).join(" · ");
 
   return (
-    <article className="animate-rise rounded-xl2 border border-line bg-ink-900 p-5 shadow-card transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-accent/40 hover:shadow-pop">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <article className="card card-hover group relative flex h-full min-w-0 flex-col p-5">
+      {/* Head: avatar, title, match */}
+      <div className="flex items-start gap-3">
+        <CompanyAvatar name={job.company ?? job.title} size={40} className="rounded-full" />
         <div className="min-w-0 flex-1">
-          <h3 className="text-[15px] font-semibold tracking-tight">
+          <h3 className="text-[15px] font-semibold leading-snug tracking-tight">
             <Link
               href={`/jobs/${job.job_id}`}
-              className="rounded transition-colors hover:text-accent-soft"
+              className="rounded after:absolute after:inset-0 after:content-[''] group-hover:text-accent-soft"
             >
               {job.title ?? "Untitled role"}
             </Link>
           </h3>
-          {job.company ? (
-            <p className="mt-0.5 truncate text-sm text-fog">{job.company}</p>
-          ) : null}
+          <p className="mt-0.5 truncate text-sm text-fog" title={subtitle}>
+            {subtitle}
+          </p>
         </div>
+        <div title={band ? `${band} match` : "Not scored yet"}>
+          <ScoreRing value={job.match_score} size={46} label="match" />
+        </div>
+      </div>
+
+      {/* Badges */}
+      <div className="relative mt-3.5 flex flex-wrap items-center gap-1.5">
         {job.recommendation ? (
           <RecommendationBadge value={job.recommendation} />
         ) : (
-          <span className="inline-flex items-center rounded-full border border-line px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-fog-dim">
-            Not analyzed
-          </span>
+          <span className="chip text-fog">Not analyzed</span>
         )}
-      </div>
-      {applicationStatus ? (
-        <p className="mt-1.5 text-xs font-medium uppercase tracking-wide text-accent-soft">
-          {statusLabel(applicationStatus)}
-        </p>
-      ) : null}
-
-      {meta ? (
-        <p className="mt-2 flex min-w-0 items-center gap-1.5 text-sm text-fog">
-          <PinIcon size={15} className="shrink-0 text-fog-dim" />
-          <span className="truncate">{meta}</span>
-        </p>
-      ) : null}
-      {postedLabel ? (
-        <p className="mt-1 text-xs text-fog-dim">{postedLabel}</p>
-      ) : null}
-
-      <div className="mt-3 grid grid-cols-2 gap-2" aria-label="AI evaluation scores">
-        <div className="rounded-lg border border-line-soft bg-ink-850 px-3 py-2.5">
-          <p className="text-2xl font-semibold tabular-nums tracking-tight text-positive">
-            {job.match_score === null ? (
-              "—"
-            ) : (
-              <>
-                {job.match_score}
-                <span className="text-sm font-medium">%</span>
-              </>
-            )}
-          </p>
-          <p className="mt-0.5 text-[11px] font-medium uppercase tracking-wide text-fog">
-            {band === null ? "Match · not scored" : `Match · ${band}`}
-          </p>
-        </div>
-        <div className="rounded-lg border border-line-soft bg-ink-850 px-3 py-2.5">
-          {job.trust_score === null ? (
-            <p className="text-2xl font-semibold tabular-nums tracking-tight text-fog">
-              —
-            </p>
-          ) : (
-            <div className="text-xl font-semibold tabular-nums tracking-tight">
-              <TrustScore value={job.trust_score} />
-            </div>
-          )}
-          <p className="mt-1 text-[11px] font-medium uppercase tracking-wide text-fog">
-            Independent of match
-          </p>
-        </div>
+        {fresh ? (
+          <span className="inline-flex items-center rounded-md bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent-soft">New</span>
+        ) : null}
+        {employment ? <span className="chip">{employment}</span> : null}
+        {salary ? (
+          <span className="chip" aria-label={`Salary ${salary}`}>
+            {salary}
+          </span>
+        ) : null}
+        {applicationStatus ? <span className="chip text-zinc-100">{statusLabel(applicationStatus)}</span> : null}
       </div>
 
-      {job.reason ? (
-        <p className="mt-2.5 line-clamp-3 text-sm leading-relaxed text-fog">{job.reason}</p>
-      ) : null}
+      {job.reason ? <p className="relative mt-3 line-clamp-2 text-sm leading-relaxed text-fog">{job.reason}</p> : null}
 
-      {skills.length > 0 ? (
-        <div className="mt-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-fog-dim">
-            Skills
-          </p>
-          <ul aria-label="Matching skills" className="mt-1.5 flex flex-wrap gap-1.5">
-            {skills.map((skill) => (
+      {/* Skills the listing wants that the profile lacks (the strengths live on the detail page). */}
+      {missing.length > 0 ? (
+        <div className="relative mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-medium text-fog">To learn</span>
+          <ul aria-label="Skills to learn" className="contents">
+            {missing.map((skill) => (
               <li
                 key={skill}
-                className="rounded-md border border-line-soft bg-ink-850 px-2 py-0.5 text-xs text-zinc-300"
+                title={skill}
+                className="max-w-[14rem] truncate rounded-md border border-accent/40 bg-accent/[0.07] px-2 py-0.5 text-xs font-medium text-zinc-200"
               >
                 {skill}
               </li>
@@ -169,50 +160,45 @@ export function JobCard({ job, saved, savePending, saveError, onToggleSave, appl
         </div>
       ) : null}
 
-      {missing.length > 0 ? (
-        <div className="mt-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-fog-dim">
-            Missing skills
-          </p>
-          <p className="mt-1 text-xs text-zinc-300">{missing.join(", ")}</p>
-        </div>
-      ) : null}
-
       {reasons.length > 0 ? (
-        <details className="mt-3 rounded-lg border border-line-soft bg-ink-850 px-3 py-2">
-          <summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-fog">
-            Why this job?
-          </summary>
-          <ul className="mt-1.5 space-y-1">
+        <details className="relative z-[2] mt-3 rounded-lg border border-line-soft px-3 py-2 open:bg-ink-850/50">
+          <summary className="cursor-pointer text-xs font-medium text-fog hover:text-zinc-200">Why this job?</summary>
+          <ul className="mt-1.5 list-disc space-y-1 pl-4">
             {reasons.map((reason) => (
               <li key={reason} className="text-xs leading-relaxed text-zinc-300">
-                · {reason}
+                {reason}
               </li>
             ))}
           </ul>
         </details>
       ) : null}
 
-      {salary ? (
-        <p className="mt-3 text-sm font-medium tabular-nums text-zinc-200" aria-label={`Salary ${salary}`}>
-          {salary}
-        </p>
-      ) : null}
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <ApplyButton applyUrl={job.apply_url} title={job.title} className="flex-1 sm:flex-none" />
-        <SaveButton
-          saved={saved}
-          pending={savePending}
-          onToggle={onToggleSave}
-          title={job.title}
-        />
+      {/* Footer */}
+      <div className="relative z-[2] mt-auto pt-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-soft pt-3">
+          {job.trust_score !== null ? <TrustScore value={job.trust_score} /> : null}
+          {postedLabel ? (
+            <span className="inline-flex items-center gap-1 text-xs text-fog-dim">
+              <ClockIcon size={12} /> {postedLabel}
+            </span>
+          ) : null}
+          {note ? (
+            <span className="inline-flex items-center gap-1 text-xs text-fog-dim">
+              <BookmarkIcon size={12} /> {note}
+            </span>
+          ) : null}
+          <span className="ml-auto flex items-center gap-2">
+            {extraAction}
+            <SaveButton saved={saved} pending={savePending} onToggle={onToggleSave} title={job.title} compact />
+            <ApplyButton applyUrl={job.apply_url} title={job.title} />
+          </span>
+        </div>
+        {saveError ? (
+          <p role="alert" className="mt-2 text-xs text-danger">
+            {saveError}
+          </p>
+        ) : null}
       </div>
-      {saveError ? (
-        <p role="alert" className="mt-2 text-xs text-danger">
-          {saveError}
-        </p>
-      ) : null}
     </article>
   );
 }

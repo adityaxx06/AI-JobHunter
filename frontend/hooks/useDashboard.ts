@@ -2,15 +2,21 @@
 
 // Dashboard data hook: parallel, abortable fetches with per-endpoint
 // fallbacks. A stat the API cannot provide renders as "—", never a fake
-// number. Only when every data source fails does the dashboard error.
+// number. Only when every core data source fails does the dashboard error.
+//
+// Insights (charts, locations, skills…) load separately for the chosen
+// period. Switching the period keeps the previous numbers on screen (dimmed
+// via `refreshing`) until the new ones arrive: no skeleton flash.
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getApplications,
+  getInsights,
   getJobs,
   getMatches,
   getRankings,
 } from "@/lib/api";
 import { DEFAULT_PROFILE_ID } from "@/lib/config";
+import type { InsightsResponse } from "@/types/insights";
 import type { RankedJob } from "@/types/job";
 
 export interface DashboardStats {
@@ -22,11 +28,22 @@ export interface DashboardStats {
 
 export type DashboardStatus = "loading" | "ready" | "error";
 
+export const PERIODS = [7, 30, 90] as const;
+export type Period = (typeof PERIODS)[number];
+
 export interface DashboardState {
   status: DashboardStatus;
   stats: DashboardStats;
+  /** Every eligible ranked job (best first); `topJobs` is the first five. */
+  rankedJobs: RankedJob[];
   topJobs: RankedJob[];
   rankingsFailed: boolean;
+  days: Period;
+  setDays: (days: Period) => void;
+  insights: InsightsResponse | null;
+  insightsStatus: DashboardStatus;
+  /** True while a newer period's insights are loading over the old ones. */
+  refreshing: boolean;
   reload: () => void;
 }
 
@@ -44,9 +61,17 @@ export function useDashboard(): DashboardState {
     topMatches: null,
     applications: null,
   });
-  const [topJobs, setTopJobs] = useState<RankedJob[]>([]);
+  const [rankedJobs, setRankedJobs] = useState<RankedJob[]>([]);
   const [rankingsFailed, setRankingsFailed] = useState(false);
   const requestId = useRef(0);
+
+  const [days, setDays] = useState<Period>(30);
+  const [insights, setInsights] = useState<InsightsResponse | null>(null);
+  const [insightsStatus, setInsightsStatus] = useState<DashboardStatus>("loading");
+  const [refreshing, setRefreshing] = useState(false);
+  const [insightsKey, setInsightsKey] = useState(0);
+  const insightsRequest = useRef(0);
+  const hasInsights = useRef(false);
 
   const load = useCallback(() => {
     const current = ++requestId.current;
@@ -87,7 +112,7 @@ export function useDashboard(): DashboardState {
             : null,
         applications: countOrNull(applications),
       });
-      setTopJobs(ranked.slice(0, 5));
+      setRankedJobs(ranked);
       setStatus("ready");
     })().catch(() => {
       if (current === requestId.current) setStatus("error");
@@ -102,9 +127,44 @@ export function useDashboard(): DashboardState {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Insights for the chosen period.
+  useEffect(() => {
+    const current = ++insightsRequest.current;
+    setRefreshing(true);
+    if (!hasInsights.current) setInsightsStatus("loading");
+    getInsights(days)
+      .then((data) => {
+        if (current !== insightsRequest.current) return;
+        hasInsights.current = true;
+        setInsights(data);
+        setInsightsStatus("ready");
+      })
+      .catch(() => {
+        if (current !== insightsRequest.current) return;
+        // Keep showing the last good numbers if we have them.
+        if (!hasInsights.current) setInsightsStatus("error");
+      })
+      .finally(() => {
+        if (current === insightsRequest.current) setRefreshing(false);
+      });
+  }, [days, insightsKey]);
+
   const reload = useCallback(() => {
     load();
+    setInsightsKey((key) => key + 1);
   }, [load]);
 
-  return { status, stats, topJobs, rankingsFailed, reload };
+  return {
+    status,
+    stats,
+    rankedJobs,
+    topJobs: rankedJobs.slice(0, 5),
+    rankingsFailed,
+    days,
+    setDays,
+    insights,
+    insightsStatus,
+    refreshing,
+    reload,
+  };
 }

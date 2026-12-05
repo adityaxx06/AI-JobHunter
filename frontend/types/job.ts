@@ -207,6 +207,16 @@ export interface SavedJobIdsResponse {
   job_ids: string[];
 }
 
+export interface SavedJobItem extends JobListItem {
+  saved_at: string | null;
+}
+
+export interface SavedJobListResponse {
+  profile_id: string;
+  items: SavedJobItem[];
+  count: number;
+}
+
 export interface SavedJobResponse {
   profile_id: string;
   job_id: string;

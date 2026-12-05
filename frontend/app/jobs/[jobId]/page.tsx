@@ -12,6 +12,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { BackIcon, RefreshIcon } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useSavedJobs } from "@/components/saved/SavedJobsContext";
+import { useApplicationStatus } from "@/components/applications/ApplicationStatusContext";
 import { createApplication, getApplication, getJob } from "@/lib/api";
 import { DEFAULT_PROFILE_ID } from "@/lib/config";
 import type { ApplicationItem, JobDetail } from "@/types/job";
@@ -23,30 +24,59 @@ type DetailStatus = "loading" | "ready" | "not-found" | "invalid" | "error";
 
 function DetailSkeleton() {
   return (
-    <div className="animate-rise space-y-4" aria-label="Loading job details">
-      <div className="rounded-xl2 border border-line bg-ink-900 p-5 sm:p-6">
-        <Skeleton className="h-3.5 w-32" />
-        <Skeleton className="mt-2 h-7 w-3/4" />
-        <Skeleton className="mt-2 h-4 w-1/2" />
-        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <Skeleton className="h-28 w-full" />
-          <Skeleton className="h-28 w-full" />
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]" aria-label="Loading job details">
+      <div className="space-y-4">
+        <div className="card p-5 sm:p-6">
+          <div className="flex items-start gap-4">
+            <Skeleton className="h-[52px] w-[52px] shrink-0 rounded-full" />
+            <div className="flex-1">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="mt-2 h-7 w-3/4" />
+            </div>
+          </div>
+          <div className="mt-4 flex gap-2">
+            <Skeleton className="h-6 w-16" />
+            <Skeleton className="h-6 w-20" />
+            <Skeleton className="h-6 w-24" />
+          </div>
         </div>
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-          <Skeleton className="h-10 flex-1 sm:flex-none sm:w-40" />
-          <Skeleton className="h-10 flex-1 sm:flex-none sm:w-32" />
+        <div className="card p-5 sm:p-6">
+          <Skeleton className="h-5 w-48" />
+          <Skeleton className="mt-4 h-4 w-full" />
+          <Skeleton className="mt-2 h-4 w-5/6" />
+          <Skeleton className="mt-2 h-4 w-2/3" />
+        </div>
+        <div className="card p-5 sm:p-6">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="mt-4 h-40 w-full" />
         </div>
       </div>
-      <div className="rounded-xl2 border border-line bg-ink-900 p-5 sm:p-6">
-        <Skeleton className="h-5 w-48" />
-        <Skeleton className="mt-3 h-4 w-full" />
-        <Skeleton className="mt-2 h-4 w-5/6" />
-      </div>
-      <div className="rounded-xl2 border border-line bg-ink-900 p-5 sm:p-6">
-        <Skeleton className="h-5 w-40" />
-        <Skeleton className="mt-3 h-32 w-full" />
+      <div className="card p-5">
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="mx-auto mt-6 h-24 w-48 rounded-t-full" />
+        <Skeleton className="mt-6 h-11 w-full rounded-xl" />
+        <Skeleton className="mt-2 h-11 w-full rounded-xl" />
       </div>
     </div>
+  );
+}
+
+function Problem({ title, body, children }: { title: string; body: string; children: React.ReactNode }) {
+  return (
+    <div role="alert" className="card flex flex-col items-center px-6 py-14 text-center">
+      <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+      <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-fog">{body}</p>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+function JobsLink() {
+  return (
+    <Link href="/jobs" className="btn-ghost">
+      <BackIcon size={15} />
+      Back to Jobs
+    </Link>
   );
 }
 
@@ -55,7 +85,7 @@ function BackButton({ onBack }: { onBack: () => void }) {
     <button
       type="button"
       onClick={onBack}
-      className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-sm font-medium text-fog transition-colors hover:text-zinc-100"
+      className="inline-flex items-center gap-1.5 rounded-lg py-1 text-sm font-medium text-fog transition-colors hover:text-zinc-100"
     >
       <BackIcon size={16} />
       Back to Jobs
@@ -73,6 +103,7 @@ export default function JobDetailPage() {
   const [appPending, setAppPending] = useState(false);
   const [appError, setAppError] = useState<string | null>(null);
   const { savedIds, pendingId, error: saveError, toggleSave } = useSavedJobs();
+  const { setJobStatus } = useApplicationStatus();
   const requestId = useRef(0);
 
   const load = useCallback(() => {
@@ -124,6 +155,7 @@ export default function JobDetailPage() {
     createApplication({ job_id: jobId, status: "applied" }, DEFAULT_PROFILE_ID)
       .then((created) => {
         setApplication(created);
+        setJobStatus(jobId, created.status);
       })
       .catch(() => {
         setAppError("Couldn't track this application. Try again.");
@@ -131,10 +163,10 @@ export default function JobDetailPage() {
       .finally(() => {
         setAppPending(false);
       });
-  }, [appPending, jobId]);
+  }, [appPending, jobId, setJobStatus]);
 
   return (
-    <AppShell title="Job Details">
+    <AppShell title="Job details">
       <div className="mb-4">
         <BackButton onBack={goBack} />
       </div>
@@ -154,60 +186,21 @@ export default function JobDetailPage() {
           onMarkApplied={handleMarkApplied}
         />
       ) : status === "not-found" ? (
-        <div className="flex flex-col items-center rounded-xl2 border border-line bg-ink-900 px-6 py-14 text-center">
-          <h2 className="text-base font-semibold tracking-tight">Job not found</h2>
-          <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-fog">
-            This job may have been removed or is no longer available.
-          </p>
-          <Link
-            href="/jobs"
-            className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
-          >
-            <BackIcon size={15} />
-            Back to Jobs
-          </Link>
-        </div>
+        <Problem title="Job not found" body="This job may have been removed or is no longer available.">
+          <JobsLink />
+        </Problem>
       ) : status === "invalid" ? (
-        <div className="flex flex-col items-center rounded-xl2 border border-line bg-ink-900 px-6 py-14 text-center">
-          <h2 className="text-base font-semibold tracking-tight">Invalid job link</h2>
-          <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-fog">
-            This link doesn&apos;t point to a valid job posting.
-          </p>
-          <Link
-            href="/jobs"
-            className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
-          >
-            <BackIcon size={15} />
-            Back to Jobs
-          </Link>
-        </div>
+        <Problem title="Invalid job link" body="This link doesn't point to a valid job posting.">
+          <JobsLink />
+        </Problem>
       ) : (
-        <div
-          role="alert"
-          className="flex flex-col items-center rounded-xl2 border border-line bg-ink-900 px-6 py-14 text-center"
-        >
-          <h2 className="text-base font-semibold tracking-tight">Unable to load this job</h2>
-          <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-fog">
-            The AI-JobHunter API isn&apos;t responding right now.
-          </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={load}
-              className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
-            >
-              <RefreshIcon size={15} />
-              Try Again
-            </button>
-            <Link
-              href="/jobs"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-ink-850 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-ink-800"
-            >
-              <BackIcon size={15} />
-              Back to Jobs
-            </Link>
-          </div>
-        </div>
+        <Problem title="Couldn't load this job" body="The API isn't responding. Make sure the backend is running, then retry.">
+          <button type="button" onClick={load} className="btn-primary">
+            <RefreshIcon size={15} />
+            Retry
+          </button>
+          <JobsLink />
+        </Problem>
       )}
     </AppShell>
   );

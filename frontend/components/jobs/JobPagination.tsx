@@ -27,11 +27,13 @@ export function JobPagination({
   }
 
   const buttonClass = (active: boolean) =>
-    `min-w-9 rounded-lg border px-2.5 py-1.5 text-sm tabular-nums transition-colors ${
+    `h-9 min-w-9 rounded-xl border px-2.5 text-sm tabular-nums transition-colors ${
       active
-        ? "border-accent/50 bg-accent-dim font-semibold text-zinc-50"
+        ? "border-accent bg-accent font-semibold text-accent-ink"
         : "border-line bg-ink-900 text-fog hover:bg-ink-800 hover:text-zinc-100"
     }`;
+  const stepClass =
+    "h-9 rounded-xl border border-line bg-ink-900 px-3 text-sm font-medium text-zinc-200 transition-colors hover:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
     <nav aria-label="Job results pages" className="flex flex-wrap items-center justify-center gap-1.5">
@@ -40,7 +42,7 @@ export function JobPagination({
         onClick={() => onPage(page - 1)}
         disabled={page <= 1}
         aria-label="Previous page"
-        className="rounded-lg border border-line bg-ink-900 px-3 py-1.5 text-sm text-fog transition-colors hover:bg-ink-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40"
+        className={stepClass}
       >
         ← Prev
       </button>
@@ -68,7 +70,7 @@ export function JobPagination({
         onClick={() => onPage(page + 1)}
         disabled={page >= totalPages}
         aria-label="Next page"
-        className="rounded-lg border border-line bg-ink-900 px-3 py-1.5 text-sm text-fog transition-colors hover:bg-ink-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40"
+        className={stepClass}
       >
         Next →
       </button>

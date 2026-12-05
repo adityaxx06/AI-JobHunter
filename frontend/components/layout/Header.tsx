@@ -1,10 +1,16 @@
 "use client";
 
-// Top header: page title, jobs shortcut, API status, avatar.
-import Link from "next/link";
+// Top bar: page title + one-line description, live API status, theme switch.
+// On desktop it sits on the page background with no bar of its own (the
+// sidebar holds search and the profile); on phones it is a sticky bar with
+// the menu and search buttons.
+import { AnimatePresence, motion } from "framer-motion";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getHealth } from "@/lib/api";
+import { routeSubtitle, routeTitle } from "@/components/layout/routes";
 import { MenuIcon, SearchIcon } from "@/components/ui/icons";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { getHealth } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type ApiState = "checking" | "online" | "offline";
@@ -12,19 +18,20 @@ type ApiState = "checking" | "online" | "offline";
 function useApiStatus(): ApiState {
   const [state, setState] = useState<ApiState>("checking");
   useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    getHealth(controller.signal)
-      .then(() => {
-        if (!controller.signal.aborted) setState("online");
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState("offline");
-      })
-      .finally(() => clearTimeout(timer));
+    let cancelled = false;
+    const check = () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      getHealth(controller.signal)
+        .then(() => !cancelled && setState("online"))
+        .catch(() => !cancelled && setState("offline"))
+        .finally(() => clearTimeout(timer));
+    };
+    check();
+    const interval = setInterval(check, 60000); // re-check every minute
     return () => {
-      controller.abort();
-      clearTimeout(timer);
+      cancelled = true;
+      clearInterval(interval);
     };
   }, []);
   return state;
@@ -33,74 +40,64 @@ function useApiStatus(): ApiState {
 function ApiStatus() {
   const state = useApiStatus();
   const label =
-    state === "online"
-      ? "Intelligence engine online"
-      : state === "offline"
-        ? "API unavailable"
-        : "Checking API status";
+    state === "online" ? "Intelligence engine online" : state === "offline" ? "API unavailable" : "Checking API status";
+  const dot = state === "online" ? "bg-positive" : state === "offline" ? "bg-danger" : "bg-caution";
   return (
     <span
       role="status"
       aria-label={label}
       title={label}
-      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-ink-900 px-2.5 py-1 text-xs text-fog"
+      className="inline-flex h-9 items-center gap-2 rounded-xl px-2 text-xs font-medium text-fog sm:border sm:border-line sm:bg-ink-900 sm:px-3"
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "h-1.5 w-1.5 rounded-full",
-          state === "online" && "bg-positive",
-          state === "offline" && "bg-danger",
-          state === "checking" && "bg-caution",
-        )}
-      />
-      <span className="hidden sm:inline">{state === "online" ? "System Ready" : label}</span>
-      <span className="sm:hidden">{state === "online" ? "Ready" : state === "offline" ? "Down" : "…"}</span>
+      <span className={cn("h-1.5 w-1.5 rounded-full", dot)} />
+      <span className="hidden sm:inline">{state === "online" ? "Online" : state === "offline" ? "API offline" : "Checking…"}</span>
     </span>
   );
 }
 
-export function Header({ title, onMenu }: { title: string; onMenu: () => void }) {
+export function Header({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void }) {
+  const pathname = usePathname();
+  const title = routeTitle(pathname);
+  const subtitle = routeSubtitle(pathname);
+
   return (
-    <header className="sticky top-0 z-20 border-b border-line-soft bg-ink-950/85 backdrop-blur">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-20 border-b border-line bg-[rgb(var(--header-bg)/0.85)] backdrop-blur-md lg:static lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
+      <div className="mx-auto flex h-14 w-full max-w-[1400px] items-center gap-3 px-4 sm:px-6 lg:h-auto lg:px-6 lg:pt-6">
         <button
           type="button"
           onClick={onMenu}
           aria-label="Open navigation menu"
-          className="rounded-lg p-2 text-fog transition-colors hover:bg-ink-800 hover:text-zinc-100 lg:hidden"
+          className="rounded-lg p-1.5 text-fog transition-colors hover:bg-ink-800 hover:text-zinc-100 lg:hidden"
         >
           <MenuIcon size={20} />
         </button>
 
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight sm:text-lg">
-          {title}
-        </h1>
+        <div className="relative min-w-0 flex-1">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={title}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+            >
+              <h1 className="truncate text-[15px] font-semibold tracking-tight lg:text-2xl">{title}</h1>
+              {subtitle ? <p className="mt-0.5 hidden truncate text-sm text-fog lg:block">{subtitle}</p> : null}
+            </motion.div>
+          </AnimatePresence>
+        </div>
 
-        <Link
-          href="/jobs"
-          aria-label="Search jobs in the Job Explorer"
-          title="Search jobs in the Job Explorer"
-          className="relative hidden md:block"
+        <button
+          type="button"
+          onClick={onSearch}
+          aria-label="Search"
+          className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-ink-900 text-fog lg:hidden"
         >
-          <SearchIcon
-            size={16}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fog-faint"
-          />
-          <span className="block w-52 cursor-pointer truncate rounded-lg border border-line bg-ink-900 py-2 pl-9 pr-3 text-sm text-fog-faint lg:w-64">
-            Search jobs…
-          </span>
-        </Link>
+          <SearchIcon size={15} />
+        </button>
 
         <ApiStatus />
-
-        <span
-          aria-label="Signed in as Aditya, MCA Student"
-          title="Aditya · MCA Student"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink-800 text-xs font-semibold text-accent-soft"
-        >
-          A
-        </span>
+        <ThemeToggle className="h-9 w-9 rounded-xl border border-line bg-ink-900" />
       </div>
     </header>
   );

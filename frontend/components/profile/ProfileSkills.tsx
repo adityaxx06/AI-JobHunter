@@ -1,8 +1,11 @@
-// Skills manager: list, add, edit level/learning, remove (unique names kept).
+// Skills as chips in two groups (know it / learning it). Click a chip to set
+// its level, move it between groups or remove it in the edit bar below.
+// Names stay unique (the API reports duplicates).
 import { useState } from "react";
 import { addSkill, deleteSkill, patchSkill } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import type { ProfileSkill } from "@/types/job";
-import { BTN_DANGER, BTN_GHOST, BTN_PRIMARY, FieldError, INPUT, LABEL, Section } from "./common";
+import { AddField, Chip, ChipTag, EditBar, FieldError, SMALL_BTN, SMALL_SELECT, Section } from "./common";
 import type { SaveState } from "./ProfileSaveState";
 
 const LEVELS = ["beginner", "intermediate", "advanced", "expert"];
@@ -25,10 +28,7 @@ export function ProfileSkills({
 
   async function add() {
     const clean = name.trim();
-    if (!clean) {
-      setError("Enter a skill name first.");
-      return;
-    }
+    if (!clean) return;
     setBusy(true);
     setError(null);
     onSaveState({ kind: "saving", label: "Adding skill…" });
@@ -54,6 +54,7 @@ export function ProfileSkills({
         onChanged(skills.filter((skill) => skill.id !== id));
         onSaveState({ kind: "saved", label: "Skill removed." });
       }
+      setEditingId(null);
     } catch {
       setError("Could not remove the skill. Try again.");
       onSaveState({ kind: "error", label: "Remove skill failed." });
@@ -62,7 +63,11 @@ export function ProfileSkills({
     }
   }
 
-  function startEdit(skill: ProfileSkill) {
+  function toggleEdit(skill: ProfileSkill) {
+    if (editingId === skill.id) {
+      setEditingId(null);
+      return;
+    }
     setEditingId(skill.id);
     setEditLevel(skill.skill_level ?? "");
     setEditLearning(skill.is_learning);
@@ -88,118 +93,104 @@ export function ProfileSkills({
     }
   }
 
-  const owned = skills.filter((skill) => !skill.is_learning);
-  const learning = skills.filter((skill) => skill.is_learning);
+  const byName = (a: ProfileSkill, b: ProfileSkill) => a.skill_name.localeCompare(b.skill_name);
+  const owned = skills.filter((skill) => !skill.is_learning).sort(byName);
+  const learning = skills.filter((skill) => skill.is_learning).sort(byName);
+  const editing = skills.find((skill) => skill.id === editingId) ?? null;
 
-  function row(skill: ProfileSkill) {
-    const editing = editingId === skill.id;
+  function group(title: string, list: ProfileSkill[], dashed: boolean, empty: string) {
     return (
-      <li
-        key={skill.id}
-        className="flex flex-wrap items-center gap-2 rounded-lg border border-line-soft bg-ink-850 px-3 py-2"
-      >
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-zinc-100">{skill.skill_name}</span>
-        {editing ? (
-          <>
-            <select
-              aria-label={`Level for ${skill.skill_name}`}
-              className="rounded-lg border border-line bg-ink-900 px-2 py-1 text-xs text-zinc-200 focus:outline-none"
-              value={editLevel}
-              disabled={busy}
-              onChange={(event) => setEditLevel(event.target.value)}
-            >
-              <option value="">No level</option>
-              {LEVELS.map((level) => (
-                <option key={level} value={level}>
-                  {level}
-                </option>
-              ))}
-            </select>
-            <label className="flex items-center gap-1.5 text-xs text-fog">
-              <input
-                type="checkbox"
-                checked={editLearning}
-                disabled={busy}
-                onChange={(event) => setEditLearning(event.target.checked)}
-                className="h-3.5 w-3.5 accent-[#7C6CFF]"
-              />
-              Learning
-            </label>
-            <button type="button" className={BTN_GHOST} disabled={busy} onClick={() => saveEdit(skill)}>
-              Save
-            </button>
-            <button type="button" className={BTN_GHOST} disabled={busy} onClick={() => setEditingId(null)}>
-              Cancel
-            </button>
-          </>
+      <div>
+        <h3 className="mb-2 text-xs font-semibold text-zinc-200">
+          {title} <span className="font-normal text-fog-dim">{list.length}</span>
+        </h3>
+        {list.length === 0 ? (
+          <p className="text-sm text-fog-dim">{empty}</p>
         ) : (
-          <>
-            <span className="rounded-md border border-line-soft bg-ink-900 px-2 py-0.5 text-xs text-zinc-300">
-              {skill.is_learning ? "learning" : skill.skill_level || "no level"}
-            </span>
-            <button type="button" className={BTN_GHOST} disabled={busy} onClick={() => startEdit(skill)}>
-              Edit
-            </button>
-            <button type="button" className={BTN_DANGER} disabled={busy} onClick={() => remove(skill.id)}>
-              Remove
-            </button>
-          </>
+          <ul className="flex flex-wrap gap-1.5">
+            {list.map((skill) => (
+              <li key={skill.id} className="max-w-full">
+                <Chip
+                  selected={editingId === skill.id}
+                  dashed={dashed}
+                  onClick={() => toggleEdit(skill)}
+                  label={`Edit ${skill.skill_name}`}
+                >
+                  <span className="truncate">{skill.skill_name}</span>
+                  {!dashed && skill.skill_level ? <ChipTag className="capitalize">{skill.skill_level}</ChipTag> : null}
+                </Chip>
+              </li>
+            ))}
+          </ul>
         )}
-      </li>
+      </div>
     );
   }
 
   return (
-    <Section
-      title="Skills"
-      blurb="What you know and what you are learning — drives match scoring."
-    >
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="flex-1">
-          <label className={LABEL} htmlFor="skill-name">
-            New skill
-          </label>
-          <input
-            id="skill-name"
-            className={INPUT}
-            value={name}
-            disabled={busy}
-            placeholder="e.g. TypeScript"
-            onChange={(event) => setName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") add();
-            }}
-          />
-        </div>
-        <div className="flex items-end">
-          <button type="button" className={BTN_PRIMARY} disabled={busy || !name.trim()} onClick={add}>
-            {busy ? "Adding…" : "Add skill"}
-          </button>
-        </div>
-      </div>
+    <Section title="Skills" blurb="What you know and what you're learning. Matching uses these. Click a skill to edit it.">
+      <AddField
+        id="skill-name"
+        label="New skill"
+        value={name}
+        onChange={setName}
+        onAdd={add}
+        placeholder="Add a skill, e.g. TypeScript"
+        busy={busy}
+      />
       <FieldError message={error} />
+
       {skills.length === 0 ? (
-        <p className="mt-4 text-sm text-fog">No skills yet — add your first one above.</p>
+        <p className="mt-4 text-sm text-fog">No skills yet. Add your first one above, or upload your resume.</p>
       ) : (
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <div>
-            <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-fog">
-              Proficient ({owned.length})
-            </h3>
-            <ul className="space-y-2">{owned.map(row)}</ul>
-          </div>
-          <div>
-            <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-fog">
-              Learning ({learning.length})
-            </h3>
-            {learning.length === 0 ? (
-              <p className="text-sm text-fog-faint">Nothing marked as learning.</p>
-            ) : (
-              <ul className="space-y-2">{learning.map(row)}</ul>
-            )}
-          </div>
+        <div className="mt-5 space-y-5">
+          {group("You know", owned, false, "Nothing here yet.")}
+          {group("Learning", learning, true, "Nothing marked as learning.")}
         </div>
       )}
+
+      {editing ? (
+        <EditBar title={editing.skill_name}>
+          <label className="sr-only" htmlFor="skill-level">
+            Level
+          </label>
+          <select
+            id="skill-level"
+            className={SMALL_SELECT}
+            value={editLevel}
+            disabled={busy}
+            onChange={(event) => setEditLevel(event.target.value)}
+          >
+            <option value="">No level</option>
+            {LEVELS.map((level) => (
+              <option key={level} value={level}>
+                {level[0].toUpperCase() + level.slice(1)}
+              </option>
+            ))}
+          </select>
+          <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+            <input
+              type="checkbox"
+              checked={editLearning}
+              disabled={busy}
+              onChange={(event) => setEditLearning(event.target.checked)}
+              className="h-3.5 w-3.5 accent-chart"
+            />
+            Still learning
+          </label>
+          <span className="ml-auto flex flex-wrap gap-1.5">
+            <button type="button" className={cn(SMALL_BTN, "bg-accent text-accent-ink hover:bg-accent-hover")} disabled={busy} onClick={() => saveEdit(editing)}>
+              Save
+            </button>
+            <button type="button" className={cn(SMALL_BTN, "text-fog hover:text-danger")} disabled={busy} onClick={() => remove(editing.id)}>
+              Remove
+            </button>
+            <button type="button" className={cn(SMALL_BTN, "text-fog hover:text-zinc-100")} disabled={busy} onClick={() => setEditingId(null)}>
+              Cancel
+            </button>
+          </span>
+        </EditBar>
+      ) : null}
     </Section>
   );
 }

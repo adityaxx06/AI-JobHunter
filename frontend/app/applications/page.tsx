@@ -1,59 +1,40 @@
 "use client";
 
-// /applications — personal tracker workspace. One list fetch (limit 100);
-// filtering and sorting are client-side over the loaded records, which keeps
-// this page to a single request for MVP data volumes. Status changes and
-// notes go through PATCH; failures restore the previous record.
+// /applications — the application board. Four summary tiles, then one column
+// per stage (Saved → Applied → Assessment → Interview → Offer → Closed).
+// Each card has a "Move to" menu (optimistic; reverts with a message if the
+// API refuses) and opens a dialog for notes. One list fetch (limit 100);
+// grouping happens in the browser. On narrow screens the columns stack.
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApplicationCard } from "@/components/applications/ApplicationCard";
+import { useApplicationStatus } from "@/components/applications/ApplicationStatusContext";
 import { ApplicationModal } from "@/components/applications/ApplicationModal";
-import { DashboardError } from "@/components/dashboard/DashboardError";
-import { StatsGrid } from "@/components/dashboard/StatsGrid";
+import { BoardCard } from "@/components/applications/BoardCard";
+import { StatusDot } from "@/components/applications/StatusBadge";
 import { AppShell } from "@/components/layout/AppShell";
-import { JobCardSkeleton, StatCardSkeleton } from "@/components/ui/Skeleton";
+import { ApplicationsIcon, RefreshIcon } from "@/components/ui/icons";
+import { CountUp } from "@/components/ui/motion";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { useToast } from "@/components/ui/Toast";
 import { getApplications, updateApplication } from "@/lib/api";
-import { APPLICATION_STATUSES, statusLabel } from "@/lib/applicationStatus";
+import { BOARD_COLUMNS, groupByColumn, statusLabel } from "@/lib/applicationStatus";
 import { DEFAULT_PROFILE_ID } from "@/lib/config";
-import { cn } from "@/lib/utils";
 import type { ApplicationItem } from "@/types/job";
 
-type SortKey = "updated" | "applied" | "oldest";
 type PageStatus = "loading" | "ready" | "error";
 
-const SORT_OPTIONS: { value: SortKey; label: string }[] = [
-  { value: "updated", label: "Recently updated" },
-  { value: "applied", label: "Recently applied" },
-  { value: "oldest", label: "Oldest first" },
-];
-
-function timeValue(iso: string | null): number {
-  if (!iso) return Number.NEGATIVE_INFINITY;
-  const time = new Date(iso).getTime();
-  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
-}
-
-function sortItems(items: ApplicationItem[], sort: SortKey): ApplicationItem[] {
-  const ranked = [...items];
-  if (sort === "applied") {
-    ranked.sort((a, b) => timeValue(b.applied_at) - timeValue(a.applied_at));
-  } else if (sort === "oldest") {
-    ranked.sort((a, b) => timeValue(a.applied_at) - timeValue(b.applied_at));
-  } else {
-    ranked.sort((a, b) => timeValue(b.updated_at) - timeValue(a.updated_at));
-  }
-  return ranked;
-}
+const BOARD_GRID = "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6";
 
 export default function ApplicationsPage() {
   const [status, setStatus] = useState<PageStatus>("loading");
   const [items, setItems] = useState<ApplicationItem[]>([]);
-  const [filter, setFilter] = useState<string>("all");
-  const [sort, setSort] = useState<SortKey>("updated");
+  const [movingId, setMovingId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const { setJobStatus } = useApplicationStatus();
+  const { toast } = useToast();
   const requestId = useRef(0);
 
   const load = useCallback(() => {
@@ -75,23 +56,40 @@ export default function ApplicationsPage() {
     load();
   }, [load]);
 
-  const counts = useMemo(() => {
-    const tally: Record<string, number> = { total: items.length };
-    for (const item of items) {
-      tally[item.status] = (tally[item.status] ?? 0) + 1;
-    }
-    return tally;
-  }, [items]);
+  const groups = useMemo(() => groupByColumn(items), [items]);
+  const count = (...statuses: string[]) => items.filter((item) => statuses.includes(item.status)).length;
+  const tiles = [
+    { label: "Tracked", value: items.length, hint: "applications on the board" },
+    { label: "In progress", value: count("applied", "assessment", "interview"), hint: "waiting to hear back" },
+    { label: "Interviews", value: count("interview"), hint: "at the interview stage" },
+    { label: "Offers", value: count("offer"), hint: "offers received" },
+  ];
 
-  const visible = useMemo(() => {
-    const filtered =
-      filter === "all" ? items : items.filter((item) => item.status === filter);
-    return sortItems(filtered, sort);
-  }, [items, filter, sort]);
+  const selected = selectedId ? (items.find((item) => item.id === selectedId) ?? null) : null;
 
-  const selected = selectedId
-    ? (items.find((item) => item.id === selectedId) ?? null)
-    : null;
+  const replace = (updated: ApplicationItem) =>
+    setItems((previous) => previous.map((item) => (item.id === updated.id ? updated : item)));
+
+  const move = useCallback(
+    (application: ApplicationItem, next: string) => {
+      if (next === application.status || movingId) return;
+      setMovingId(application.id);
+      // Optimistic: the card jumps columns now and comes back if the API says no.
+      replace({ ...application, status: next });
+      updateApplication(application.job_id, { status: next }, DEFAULT_PROFILE_ID)
+        .then((updated) => {
+          replace(updated);
+          setJobStatus(updated.job_id, updated.status);
+          toast({ title: `Moved to ${statusLabel(updated.status)}`, tone: "success" });
+        })
+        .catch(() => {
+          replace(application);
+          toast({ title: "Couldn't move this application", description: "Try again in a moment.", tone: "error" });
+        })
+        .finally(() => setMovingId(null));
+    },
+    [movingId, setJobStatus, toast],
+  );
 
   const handleSave = useCallback(
     (input: { status: string; notes: string | null }) => {
@@ -101,9 +99,8 @@ export default function ApplicationsPage() {
       setModalError(null);
       updateApplication(selected.job_id, input, DEFAULT_PROFILE_ID)
         .then((updated) => {
-          setItems((previous) =>
-            previous.map((item) => (item.id === updated.id ? updated : item)),
-          );
+          replace(updated);
+          setJobStatus(updated.job_id, updated.status);
           setJustSaved(true);
         })
         .catch(() => {
@@ -113,141 +110,96 @@ export default function ApplicationsPage() {
           setSaving(false);
         });
     },
-    [selected, saving],
+    [selected, saving, setJobStatus],
   );
 
   return (
     <AppShell title="Applications">
-      <div className="animate-rise">
-        <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          Applications
-        </h2>
-        <p className="mt-1 text-sm text-fog sm:text-[15px]">
-          Track your job search progress.
-        </p>
-      </div>
+      {/* Summary */}
+      <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {tiles.map((tile) => (
+          <div key={tile.label} className="card min-w-0 px-4 py-3.5 sm:px-5 sm:py-4">
+            <dt className="text-xs font-medium text-fog sm:text-sm">{tile.label}</dt>
+            <dd className="mt-1 text-2xl font-semibold leading-none tracking-tight text-zinc-50 sm:text-[28px]">
+              {status === "loading" ? "—" : <CountUp value={tile.value} className="normal-nums" />}
+            </dd>
+            <dd className="mt-1.5 truncate text-[11px] text-fog-dim sm:text-xs">{tile.hint}</dd>
+          </div>
+        ))}
+      </dl>
 
       {status === "loading" ? (
-        <>
-          <div className="mt-6 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4">
-            {[0, 1, 2, 3].map((key) => (
-              <StatCardSkeleton key={key} />
-            ))}
-          </div>
-          <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-2">
-            {[0, 1].map((key) => (
-              <JobCardSkeleton key={key} />
-            ))}
-          </div>
-        </>
+        <div className={`mt-6 ${BOARD_GRID}`} aria-label="Loading applications">
+          {BOARD_COLUMNS.map((column) => (
+            <div key={column.id} className="rounded-2xl bg-ink-850 p-2">
+              <Skeleton className="m-1.5 h-4 w-20" />
+              <Skeleton className="mt-2 h-24 w-full rounded-xl" />
+            </div>
+          ))}
+        </div>
       ) : status === "error" ? (
-        <div className="mt-6">
-          <DashboardError onRetry={load} />
+        <div role="alert" className="card mt-6 flex flex-col items-center px-6 py-12 text-center">
+          <h2 className="text-base font-semibold">Couldn&apos;t load your applications</h2>
+          <p className="mt-1.5 max-w-sm text-sm text-fog">The API isn&apos;t responding. Make sure the backend is running, then retry.</p>
+          <button type="button" onClick={load} className="btn-ghost mt-5">
+            <RefreshIcon size={15} /> Retry
+          </button>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="card mt-6 flex flex-col items-center border-dashed px-6 py-14 text-center shadow-none">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent/[0.14] text-accent-soft">
+            <ApplicationsIcon size={20} />
+          </span>
+          <h2 className="mt-4 text-base font-semibold">Your board is empty</h2>
+          <p className="mt-1.5 max-w-md text-sm leading-relaxed text-fog">
+            After you apply somewhere, press <span className="font-medium text-zinc-200">&ldquo;I&apos;ve applied, track it&rdquo;</span> on the
+            job&apos;s page (or <span className="font-medium text-zinc-200">Mark applied</span> on a saved job). It shows up here, and you
+            move it along as you hear back.
+          </p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <Link href="/jobs?rec=APPLY" className="btn-primary">
+              Jobs the AI says to apply to
+            </Link>
+            <Link href="/saved" className="btn-ghost">
+              Your saved jobs
+            </Link>
+          </div>
         </div>
       ) : (
-        <>
-          <div className="mt-6">
-            <StatsGrid
-              stats={[
-                { label: "Total", value: String(counts.total ?? 0), hint: "Tracked applications" },
-                { label: "Applied", value: String(counts.applied ?? 0), hint: "Submitted" },
-                { label: "Interviews", value: String(counts.interview ?? 0), hint: "In interview" },
-                { label: "Offers", value: String(counts.offer ?? 0), hint: "Received" },
-                { label: "Rejected", value: String(counts.rejected ?? 0), hint: "Not moving forward" },
-              ]}
-            />
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
-            {["all", ...APPLICATION_STATUSES].map((value) => {
-              const active = filter === value;
-              const count = value === "all" ? counts.total ?? 0 : (counts[value] ?? 0);
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setFilter(value)}
-                  aria-pressed={active}
-                  className={cn(
-                    "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-                    active
-                      ? "border-accent/50 bg-accent-dim text-zinc-50"
-                      : "border-line bg-ink-900 text-fog hover:bg-ink-800 hover:text-zinc-100",
+        <div className={`mt-6 ${BOARD_GRID}`}>
+          {BOARD_COLUMNS.map((column) => {
+            const cards = groups[column.id] ?? [];
+            return (
+              <section key={column.id} aria-labelledby={`column-${column.id}`} className="flex min-w-0 flex-col rounded-2xl bg-ink-850 p-2">
+                <h2 id={`column-${column.id}`} className="flex items-center gap-2 px-1.5 pb-2 pt-1 text-sm font-semibold text-zinc-100">
+                  <StatusDot status={column.statuses[0]} className="h-2 w-2" />
+                  {column.label}
+                  <span className="ml-auto rounded-md bg-ink-900 px-1.5 text-xs font-medium tabular-nums text-fog">{cards.length}</span>
+                </h2>
+                <div className="flex flex-1 flex-col gap-2">
+                  {cards.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-line px-3 py-5 text-center text-xs text-fog-dim">Nothing here</p>
+                  ) : (
+                    cards.map((application) => (
+                      <BoardCard
+                        key={application.id}
+                        application={application}
+                        showStatus={column.statuses.length > 1}
+                        moving={movingId === application.id}
+                        onMove={(next) => move(application, next)}
+                        onOpen={() => {
+                          setModalError(null);
+                          setJustSaved(false);
+                          setSelectedId(application.id);
+                        }}
+                      />
+                    ))
                   )}
-                >
-                  {value === "all" ? "All" : statusLabel(value)}
-                  <span className="ml-1.5 tabular-nums text-fog-dim">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {visible.length === 0 && filter === "all" ? (
-            <div className="mt-4 flex flex-col items-center rounded-xl2 border border-dashed border-line bg-ink-900/60 px-6 py-14 text-center">
-              <h3 className="text-base font-semibold tracking-tight">No applications yet</h3>
-              <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-fog">
-                When you apply to a job, track it here so you never lose sight
-                of your job search.
-              </p>
-              <Link
-                href="/jobs"
-                className="mt-5 inline-flex items-center rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
-              >
-                Explore Jobs
-              </Link>
-            </div>
-          ) : visible.length === 0 ? (
-            <div className="mt-4 flex flex-col items-center rounded-xl2 border border-dashed border-line bg-ink-900/60 px-6 py-14 text-center">
-              <h3 className="text-base font-semibold tracking-tight">Nothing with this status</h3>
-              <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-fog">
-                No applications are currently marked as “{statusLabel(filter)}”.
-              </p>
-              <button
-                type="button"
-                onClick={() => setFilter("all")}
-                className="mt-5 rounded-lg border border-line bg-ink-850 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-ink-800"
-              >
-                Show all
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-fog" aria-live="polite">
-                  <span className="font-semibold tabular-nums text-zinc-100">{visible.length}</span>{" "}
-                  {visible.length === 1 ? "application" : "applications"}
-                </p>
-                <label className="inline-flex items-center gap-2 text-sm text-fog">
-                  Sort
-                  <select
-                    value={sort}
-                    onChange={(event) => setSort(event.target.value as SortKey)}
-                    aria-label="Sort applications"
-                    className="rounded-lg border border-line bg-ink-900 px-2.5 py-1.5 text-sm text-zinc-200 focus:outline-none"
-                  >
-                    {SORT_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-2">
-                {visible.map((item) => (
-                  <ApplicationCard
-                    key={item.id}
-                    application={item}
-                    onOpen={() => {
-                      setModalError(null);
-                      setSelectedId(item.id);
-                    }}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-        </>
+                </div>
+              </section>
+            );
+          })}
+        </div>
       )}
 
       {selected ? (

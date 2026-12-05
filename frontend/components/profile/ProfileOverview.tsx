@@ -9,10 +9,12 @@ export function ProfileOverview({
   profile,
   onSaved,
   onSaveState,
+  className,
 }: {
   profile: ProfileScalar;
   onSaved: (next: ProfileScalar) => void;
   onSaveState: (state: SaveState) => void;
+  className?: string;
 }) {
   const [fullName, setFullName] = useState(profile.full_name ?? "");
   const [education, setEducation] = useState(profile.education ?? "");
@@ -40,21 +42,41 @@ export function ProfileOverview({
     }
   }
 
-  void dirty;
+  const initials =
+    (profile.full_name ?? "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((word) => word[0]?.toUpperCase())
+      .join("") || "?";
+
   return (
     <Section
-      title="Profile"
-      blurb="Your identity as stored on the candidate profile."
+      className={className}
+      title="About you"
+      blurb="Your name and education, as the matcher sees them."
       action={
         <button type="button" className={BTN_PRIMARY} disabled={busy || !dirty} onClick={save}>
           {busy ? "Saving…" : "Save"}
         </button>
       }
     >
+      <div className="mb-5 flex items-center gap-4">
+        <span
+          aria-hidden="true"
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent text-lg font-semibold text-accent-ink"
+        >
+          {initials}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-lg font-semibold tracking-tight text-zinc-50">{profile.full_name || "Your name"}</p>
+          <p className="line-clamp-2 text-sm text-fog">{profile.education || "Add your education below"}</p>
+        </div>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className={LABEL} htmlFor="profile-full-name">
-            Full Name
+            Full name
           </label>
           <input
             id="profile-full-name"

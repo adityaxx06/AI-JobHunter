@@ -1,18 +1,24 @@
 "use client";
 
-// Filter toolbar: debounced search + labeled selects. Desktop shows the
-// toolbar inline; mobile collapses it behind a Filters button with a count
-// badge. All controls are native labeled elements (keyboard accessible).
+// Filter card for the job explorer. Top line: search and sort. Below it the
+// filters people use most as one-tap buttons (work mode, recommendation,
+// minimum match); role, location, trust and job type sit behind
+// "More filters". Every control is a labelled native element or a radio
+// group, so the whole card works from the keyboard.
+import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
-import { CloseIcon, SearchIcon } from "@/components/ui/icons";
+import { Segmented } from "@/components/ui/Segmented";
+import { ChevronDownIcon, SearchIcon, SlidersIcon } from "@/components/ui/icons";
 import {
   EMPLOYMENT_OPTIONS,
   MATCH_OPTIONS,
   RECOMMENDATION_OPTIONS,
   REMOTE_OPTIONS,
+  SORT_OPTIONS,
   TRUST_OPTIONS,
 } from "@/lib/filters";
 import { cn } from "@/lib/utils";
+import type { JobSort } from "@/types/job";
 
 export interface FilterValues {
   q: string;
@@ -25,28 +31,8 @@ export interface FilterValues {
   employment: string;
 }
 
-const selectClass =
-  "w-full rounded-lg border border-line bg-ink-900 px-2.5 py-2 text-sm text-zinc-200 focus:outline-none";
-  "w-full rounded-lg border border-line bg-ink-900 px-2.5 py-2 text-sm text-zinc-200 focus:outline-none";
-
-function Field({
-  id,
-  label,
-  children,
-}: {
-  id: string;
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-fog-dim">
-        {label}
-      </label>
-      {children}
-    </div>
-  );
-}
+const fieldClass =
+  "w-full rounded-xl border border-line bg-ink-900 px-3 py-2 text-sm text-zinc-200 focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20";
 
 function SearchInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
   const [text, setText] = useState(value);
@@ -63,204 +49,204 @@ function SearchInput({ value, onCommit }: { value: string; onCommit: (v: string)
     <form
       role="search"
       aria-label="Job search"
+      className="relative min-w-0 flex-1"
       onSubmit={(event) => {
         event.preventDefault();
         onCommit(text.trim());
       }}
     >
-      <div className="relative">
-        <SearchIcon
-          size={16}
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fog-faint"
-        />
-        <input
-          type="search"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Search jobs, skills, companies…"
-          aria-label="Search jobs, skills, companies"
-          className="w-full rounded-xl border border-line bg-ink-900 py-2.5 pl-9 pr-3 text-sm text-zinc-100 placeholder:text-fog-faint focus:outline-none"
-        />
-      </div>
+      <SearchIcon size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fog-dim" />
+      <input
+        type="search"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder="Search jobs, skills, companies…"
+        aria-label="Search jobs, skills, companies"
+        maxLength={100}
+        className={cn(fieldClass, "py-2.5 pl-9 placeholder:text-fog-dim")}
+      />
     </form>
   );
 }
 
-function Select({
+function QuickFilter({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+      <span className="shrink-0 text-xs font-medium text-fog">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function SelectField({
   id,
+  label,
   value,
   onChange,
   options,
-  ariaLabel,
 }: {
   id: string;
+  label: string;
   value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[] | string[];
-  ariaLabel: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
 }) {
   return (
-    <select
-      id={id}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      aria-label={ariaLabel}
-      className={selectClass}
-    >
-      {options.map((option) =>
-        typeof option === "string" ? (
-          <option key={option || "all"} value={option}>
-            {option || "All roles"}
-          </option>
-        ) : (
-          <option key={option.value || "all"} value={option.value}>
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-fog">
+        {label}
+      </label>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={fieldClass}>
+        {options.map((option) => (
+          <option key={option.value || "any"} value={option.value}>
             {option.label}
           </option>
-        ),
-      )}
-    </select>
+        ))}
+      </select>
+    </div>
   );
 }
 
 export function JobFilters({
   values,
   onChange,
+  sort,
+  onSort,
   roleOptions,
   locationOptions,
-  activeCount,
 }: {
   values: FilterValues;
   onChange: (patch: Partial<FilterValues>) => void;
+  sort: JobSort;
+  onSort: (sort: JobSort) => void;
   roleOptions: string[];
   locationOptions: string[];
-  activeCount: number;
 }) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  const fields = (
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-      <Field id="filter-role" label="Role">
-        <Select
-          id="filter-role"
-          ariaLabel="Filter by role"
-          value={values.role}
-          onChange={(role) => onChange({ role })}
-          options={[{ value: "", label: "All roles" }, ...roleOptions.map((r) => ({ value: r, label: r }))]}
-        />
-      </Field>
-      <Field id="filter-location" label="Location">
-        <Select
-          id="filter-location"
-          ariaLabel="Filter by location"
-          value={values.location}
-          onChange={(location) => onChange({ location })}
-          options={[{ value: "", label: "All locations" }, ...locationOptions.map((l) => ({ value: l, label: l }))]}
-        />
-      </Field>
-      <Field id="filter-remote" label="Work mode">
-        <Select
-          id="filter-remote"
-          ariaLabel="Filter by remote"
-          value={values.remote}
-          onChange={(remote) => onChange({ remote })}
-          options={REMOTE_OPTIONS}
-        />
-      </Field>
-      <Field id="filter-match" label="Match">
-        <Select
-          id="filter-match"
-          ariaLabel="Filter by minimum match score"
-          value={values.match}
-          onChange={(match) => onChange({ match })}
-          options={MATCH_OPTIONS}
-        />
-      </Field>
-      <Field id="filter-trust" label="Trust">
-        <Select
-          id="filter-trust"
-          ariaLabel="Filter by minimum trust score"
-          value={values.trust}
-          onChange={(trust) => onChange({ trust })}
-          options={TRUST_OPTIONS}
-        />
-      </Field>
-      <Field id="filter-rec" label="Recommendation">
-        <Select
-          id="filter-rec"
-          ariaLabel="Filter by recommendation"
-          value={values.rec}
-          onChange={(rec) => onChange({ rec })}
-          options={RECOMMENDATION_OPTIONS}
-        />
-      </Field>
-      <Field id="filter-employment" label="Employment">
-        <Select
-          id="filter-employment"
-          ariaLabel="Filter by employment type"
-          value={values.employment}
-          onChange={(employment) => onChange({ employment })}
-          options={EMPLOYMENT_OPTIONS}
-        />
-      </Field>
-    </div>
-  );
+  const moreActive = [values.role, values.location, values.trust, values.employment].filter(Boolean).length;
+  // Opens by itself when a deep link already uses one of the hidden filters.
+  const [moreOpen, setMoreOpen] = useState(moreActive > 0);
 
   return (
-    <div className="mt-4">
-      <SearchInput value={values.q} onCommit={(q) => onChange({ q })} />
-      {/* Desktop toolbar */}
-      <div className="mt-3 hidden lg:block">{fields}</div>
-      {/* Mobile drawer */}
-      <div className="mt-3 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          aria-haspopup="dialog"
-          className="inline-flex items-center gap-2 rounded-lg border border-line bg-ink-900 px-3.5 py-2 text-sm font-medium text-zinc-200"
-        >
-          Filters
-          {activeCount > 0 ? (
-            <span
-              aria-label={`${activeCount} active filters`}
-              className="rounded-full bg-accent-dim px-2 py-px text-xs font-semibold text-accent-soft"
+    <section aria-label="Filter jobs" className="card space-y-4 p-4 sm:p-5">
+      {/* Search · sort · more */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <SearchInput value={values.q} onCommit={(q) => onChange({ q })} />
+        <div className="flex items-center gap-2.5">
+          <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium text-fog sm:flex-none">
+            Sort
+            <select
+              value={sort}
+              onChange={(event) => onSort(event.target.value as JobSort)}
+              className={cn(fieldClass, "w-auto min-w-0 flex-1 py-2.5 sm:flex-none")}
             >
-              {activeCount}
-            </span>
-          ) : null}
-        </button>
-      </div>
-      {drawerOpen ? (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Job filters">
-          <div
-            className="absolute inset-0 bg-black/60"
-            onClick={() => setDrawerOpen(false)}
-            aria-hidden="true"
-          />
-          <div className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-line bg-ink-900 p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-semibold">Filters</h3>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                aria-label="Close filters"
-                className="rounded-lg p-2 text-fog hover:bg-ink-800"
-              >
-                <CloseIcon size={18} />
-              </button>
-            </div>
-            {fields}
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(false)}
-              className={cn(
-                "mt-5 w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white",
-              )}
-            >
-              Show results
-            </button>
-          </div>
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={() => setMoreOpen((open) => !open)}
+            aria-expanded={moreOpen}
+            aria-controls="more-job-filters"
+            className={cn("btn-ghost shrink-0 py-2.5", moreOpen && "border-accent/50 bg-accent/[0.08]")}
+          >
+            <SlidersIcon size={15} />
+            More filters
+            {moreActive > 0 ? (
+              <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-ink">
+                {moreActive}
+              </span>
+            ) : null}
+            <ChevronDownIcon size={14} className={cn("transition-transform", moreOpen && "rotate-180")} />
+          </button>
         </div>
-      ) : null}
-    </div>
+      </div>
+
+      {/* One-tap filters */}
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3 sm:items-center">
+        <QuickFilter label="Work mode">
+          <Segmented
+            label="Work mode"
+            layoutId="jobs-work-mode"
+            size="sm"
+            options={REMOTE_OPTIONS}
+            value={values.remote}
+            onChange={(remote) => onChange({ remote })}
+          />
+        </QuickFilter>
+        <QuickFilter label="AI says">
+          <Segmented
+            label="AI recommendation"
+            layoutId="jobs-recommendation"
+            size="sm"
+            options={RECOMMENDATION_OPTIONS}
+            value={values.rec}
+            onChange={(rec) => onChange({ rec })}
+          />
+        </QuickFilter>
+        <QuickFilter label="Match">
+          <Segmented
+            label="Minimum match score"
+            layoutId="jobs-match"
+            size="sm"
+            options={MATCH_OPTIONS}
+            value={values.match}
+            onChange={(match) => onChange({ match })}
+          />
+        </QuickFilter>
+      </div>
+
+      {/* Everything else */}
+      <AnimatePresence initial={false}>
+        {moreOpen ? (
+          <motion.div
+            id="more-job-filters"
+            key="more"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="overflow-hidden"
+          >
+            <div className="grid grid-cols-1 gap-3 border-t border-line-soft pt-4 min-[480px]:grid-cols-2 lg:grid-cols-4">
+              <SelectField
+                id="filter-role"
+                label="Role"
+                value={values.role}
+                onChange={(role) => onChange({ role })}
+                options={[{ value: "", label: "Any role" }, ...roleOptions.map((role) => ({ value: role, label: role }))]}
+              />
+              <SelectField
+                id="filter-location"
+                label="Location"
+                value={values.location}
+                onChange={(location) => onChange({ location })}
+                options={[
+                  { value: "", label: "Any location" },
+                  ...locationOptions.map((location) => ({ value: location, label: location })),
+                ]}
+              />
+              <SelectField
+                id="filter-trust"
+                label="Trust score"
+                value={values.trust}
+                onChange={(trust) => onChange({ trust })}
+                options={TRUST_OPTIONS}
+              />
+              <SelectField
+                id="filter-employment"
+                label="Job type"
+                value={values.employment}
+                onChange={(employment) => onChange({ employment })}
+                options={EMPLOYMENT_OPTIONS}
+              />
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </section>
   );
 }

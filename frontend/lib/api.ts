@@ -19,6 +19,7 @@ import type {
   RankingResponse,
   ResumeParseResponse,
   SavedJobIdsResponse,
+  SavedJobListResponse,
   SavedJobResponse,
 } from "@/types/job";
 
@@ -47,7 +48,33 @@ function buildUrl(path: string, params: QueryParams = {}): string {
   return `${API_BASE_URL}${path}${query ? `?${query}` : ""}`;
 }
 
-async function request<T>(
+// Identical GETs already in flight share one network request. React runs
+// effects twice in development, and several components can ask for the same
+// data at once; without this the slow endpoints (rankings) ran twice in
+// parallel and the dashboard took ~3x longer. Requests carrying an
+// AbortSignal are never shared (one caller's abort must not cancel another's),
+// and a request older than SHARE_WINDOW_MS is not reused, so a hung
+// connection can't block a retry.
+const SHARE_WINDOW_MS = 15_000;
+const inflight = new Map<string, { promise: Promise<unknown>; startedAt: number }>();
+
+function request<T>(path: string, params: QueryParams = {}, init: RequestInit = {}): Promise<T> {
+  const method = (init.method ?? "GET").toUpperCase();
+  if (method !== "GET" || init.signal) return send<T>(path, params, init);
+  const key = buildUrl(path, params);
+  const existing = inflight.get(key);
+  if (existing && Date.now() - existing.startedAt < SHARE_WINDOW_MS) return existing.promise as Promise<T>;
+  const entry = { promise: send<T>(path, params, init), startedAt: Date.now() };
+  entry.promise
+    .finally(() => {
+      if (inflight.get(key) === entry) inflight.delete(key);
+    })
+    .catch(() => undefined); // the caller handles the rejection; this branch only cleans up
+  inflight.set(key, entry);
+  return entry.promise as Promise<T>;
+}
+
+async function send<T>(
   path: string,
   params: QueryParams = {},
   init: RequestInit = {},
@@ -347,6 +374,15 @@ export function getSavedJobIds(
   return request<SavedJobIdsResponse>(`/api/saved-jobs/${profileId}`);
 }
 
+/** Saved jobs with details and the AI match, newest save first (Saved page). */
+export function getSavedJobs(
+  profileId: string = DEFAULT_PROFILE_ID,
+  limit = 100,
+  signal?: AbortSignal,
+): Promise<SavedJobListResponse> {
+  return request<SavedJobListResponse>(`/api/saved-jobs/${profileId}/jobs`, { limit }, { signal });
+}
+
 export function saveJob(
   jobId: string,
   profileId: string = DEFAULT_PROFILE_ID,
@@ -405,4 +441,24 @@ export function updateApplication(
     {},
     jsonInit("PATCH", payload),
   );
+}
+
+// --- Hiring news (Phase 12) -------------------------------------------------------
+
+export function getNews(
+  query: import("@/types/news").NewsQuery = {},
+  signal?: AbortSignal,
+): Promise<import("@/types/news").NewsListResponse> {
+  const { search, company, type, days = 30, limit = 20, offset = 0 } = query;
+  return request("/api/news", { search, company, type, days, limit, offset }, { signal });
+}
+
+// --- Dashboard insights -------------------------------------------------------------
+
+/** Aggregates for the dashboard widgets over the last `days` days (7–90). */
+export function getInsights(
+  days = 30,
+  profileId: string = DEFAULT_PROFILE_ID,
+): Promise<import("@/types/insights").InsightsResponse> {
+  return request(`/api/insights/${profileId}`, { days });
 }

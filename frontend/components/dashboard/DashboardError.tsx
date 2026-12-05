@@ -26,30 +26,19 @@ export function DashboardError({ onRetry }: { onRetry?: () => void }) {
   }
 
   return (
-    <div
-      role="alert"
-      className="flex flex-col items-center rounded-xl2 border border-line bg-ink-900 px-6 py-14 text-center"
-    >
+    <div role="alert" className="card flex flex-col items-center px-6 py-12 text-center">
       <span
         aria-hidden="true"
-        className="flex h-12 w-12 items-center justify-center rounded-full bg-danger/10 text-danger"
+        className="flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-ink-850 text-danger"
       >
-        <AlertIcon size={22} />
+        <AlertIcon size={18} />
       </span>
-      <h3 className="mt-4 text-base font-semibold tracking-tight">
-        Unable to load job intelligence
-      </h3>
+      <h3 className="mt-4 text-base font-semibold tracking-tight">Can&apos;t reach the AI-JobHunter API</h3>
       <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-fog">
-        The AI-JobHunter API isn&apos;t responding right now. Check that the
-        backend is running, then try again.
+        The backend isn&apos;t responding right now. Start it with <code className="rounded bg-ink-850 px-1.5 py-0.5 text-xs">start_dashboard.ps1</code>, then try again.
       </p>
-      <button
-        type="button"
-        onClick={handleRetry}
-        disabled={retrying}
-        className="mt-5 inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
-      >
-        <RefreshIcon size={15} />
+      <button type="button" onClick={handleRetry} disabled={retrying} className="btn-primary mt-5 disabled:opacity-60">
+        <RefreshIcon size={15} className={retrying ? "animate-spin" : undefined} />
         {retrying ? "Retrying…" : "Retry"}
       </button>
     </div>

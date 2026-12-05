@@ -14,11 +14,39 @@ import { ProfileResume } from "@/components/profile/ProfileResume";
 import { ProfileRoles } from "@/components/profile/ProfileRoles";
 import { ProfileSaveState, IDLE_SAVE, type SaveState } from "@/components/profile/ProfileSaveState";
 import { ProfileSkills } from "@/components/profile/ProfileSkills";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { getProfile } from "@/lib/api";
 import { DEFAULT_PROFILE_ID } from "@/lib/config";
 import type { ProfileLocation, ProfileRole, ProfileScalar, ProfileSkill } from "@/types/job";
 
 type PageStatus = "loading" | "ready" | "error";
+
+/** Card-shaped placeholders in the same grid as the real page. */
+function ProfileSkeleton() {
+  const card = (lines: number, key: string, className = "") => (
+    <div key={key} className={`card space-y-3 p-5 sm:p-6 ${className}`}>
+      <Skeleton className="h-4 w-32" />
+      <Skeleton className="h-3 w-56" />
+      {Array.from({ length: lines }, (_, index) => (
+        <Skeleton key={index} className="h-9 w-full" />
+      ))}
+    </div>
+  );
+  return (
+    <div className="space-y-4" role="status" aria-label="Loading your profile">
+      <div className="grid gap-4 xl:grid-cols-2">
+        {card(2, "about")}
+        {card(2, "resume")}
+      </div>
+      {card(2, "prefs")}
+      {card(1, "skills")}
+      <div className="grid gap-4 xl:grid-cols-2">
+        {card(1, "roles")}
+        {card(1, "locations")}
+      </div>
+    </div>
+  );
+}
 
 export default function ProfilePage() {
   const [status, setStatus] = useState<PageStatus>("loading");
@@ -54,9 +82,7 @@ export default function ProfilePage() {
   if (status === "loading") {
     return (
       <AppShell title="Profile">
-        <p className="text-sm text-fog" role="status">
-          Loading your profile…
-        </p>
+        <ProfileSkeleton />
       </AppShell>
     );
   }
@@ -73,17 +99,21 @@ export default function ProfilePage() {
     <AppShell title="Profile">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-2xl text-sm text-fog">
-          Everything discovery, matching, and ranking know about you. Changes apply to future runs.
+          What the search and the matcher know about you. Changes apply from the next run.
         </p>
         <ProfileSaveState state={saveState} />
       </div>
       <div className="space-y-4">
-        <ProfileOverview profile={profile} onSaved={setProfile} onSaveState={setSaveState} />
-        <ProfileResume onProfileChanged={load} />
+        <div className="grid gap-4 xl:grid-cols-2">
+          <ProfileOverview profile={profile} onSaved={setProfile} onSaveState={setSaveState} />
+          <ProfileResume onProfileChanged={load} />
+        </div>
         <ProfilePreferences profile={profile} onSaved={setProfile} onSaveState={setSaveState} />
         <ProfileSkills skills={skills} onChanged={setSkills} onSaveState={setSaveState} />
-        <ProfileRoles roles={roles} onChanged={setRoles} onSaveState={setSaveState} />
-        <ProfileLocations locations={locations} onChanged={setLocations} onSaveState={setSaveState} />
+        <div className="grid gap-4 xl:grid-cols-2">
+          <ProfileRoles roles={roles} onChanged={setRoles} onSaveState={setSaveState} />
+          <ProfileLocations locations={locations} onChanged={setLocations} onSaveState={setSaveState} />
+        </div>
       </div>
     </AppShell>
   );

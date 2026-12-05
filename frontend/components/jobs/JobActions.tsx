@@ -2,13 +2,10 @@
 
 // Shared Apply/Save actions (single implementation for cards + detail page).
 // Apply opens the real backend URL in a new tab and never touches internal
-// state. Save toggles through SavedJobsContext via the parent's handler.
-import {
-  BookmarkFilledIcon,
-  BookmarkIcon,
-  CheckIcon,
-  ExternalIcon,
-} from "@/components/ui/icons";
+// state. Save toggles through SavedJobsContext via the parent's handler; the
+// bookmark pops when saved.
+import { AnimatePresence, motion } from "framer-motion";
+import { BookmarkFilledIcon, BookmarkIcon, ExternalIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 export function ApplyButton({
@@ -33,7 +30,7 @@ export function ApplyButton({
         )}
       >
         Apply Now
-        <ExternalIcon size={15} />
+        <ExternalIcon size={14} />
       </button>
     );
   }
@@ -43,13 +40,10 @@ export function ApplyButton({
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${label} (opens in a new tab)`}
-      className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90",
-        className,
-      )}
+      className={cn("btn-primary", className)}
     >
       Apply Now
-      <ExternalIcon size={15} />
+      <ExternalIcon size={14} />
     </a>
   );
 }
@@ -60,36 +54,46 @@ export function SaveButton({
   onToggle,
   title,
   className,
+  compact = false,
 }: {
   saved: boolean;
   pending: boolean;
   onToggle: () => void;
   title: string | null;
   className?: string;
+  compact?: boolean;
 }) {
   return (
-    <button
+    <motion.button
       type="button"
       onClick={onToggle}
       disabled={pending}
+      whileTap={{ scale: 0.94 }}
       aria-pressed={saved}
       aria-label={`${saved ? "Unsave" : "Save"} ${title ?? "this role"}`}
+      title={saved ? "Saved — click to remove" : "Save for later"}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors disabled:opacity-60",
+        "inline-flex items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition-colors disabled:opacity-60",
+        compact ? "h-[34px] w-[34px]" : "px-3.5 py-2",
         saved
-          ? "border-accent/40 bg-accent-dim text-accent-soft hover:bg-accent-dim"
-          : "border-line bg-ink-850 text-zinc-200 hover:border-line hover:bg-ink-800",
+          ? "border-line bg-ink-850 text-accent-soft"
+          : "border-line bg-ink-900 text-fog hover:bg-ink-800 hover:text-zinc-100",
         className,
       )}
     >
-      {saved ? <BookmarkFilledIcon size={15} /> : <BookmarkIcon size={15} />}
-      {pending ? "Saving…" : saved ? (
-        <span className="inline-flex items-center gap-1">
-          Saved <CheckIcon size={14} />
-        </span>
-      ) : (
-        "Save"
-      )}
-    </button>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={saved ? "saved" : "unsaved"}
+          initial={{ scale: 0.6, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          exit={{ scale: 0.6, opacity: 0 }}
+          transition={{ duration: 0.12 }}
+          className="flex"
+        >
+          {saved ? <BookmarkFilledIcon size={15} /> : <BookmarkIcon size={15} />}
+        </motion.span>
+      </AnimatePresence>
+      {!compact && (pending ? "Saving…" : saved ? "Saved" : "Save")}
+    </motion.button>
   );
 }

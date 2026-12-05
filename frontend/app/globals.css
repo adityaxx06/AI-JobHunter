@@ -2,8 +2,73 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+/* ------------------------------------------------------------------------
+   Theme tokens. Values are RGB channels so Tailwind can add opacity
+   (e.g. bg-ink-900/70). Light is the default; html.dark switches palettes.
+   Warm neutral greys, white cards, one honey-orange accent. Chart marks use
+   --chart (validated: lightness band + 3:1 contrast against the card colour).
+   ------------------------------------------------------------------------ */
+:root,
+html.light {
+  color-scheme: light;
+  --ink-950: 244 243 240;     /* page background */
+  --ink-900: 255 255 255;     /* cards */
+  --ink-850: 248 247 244;     /* inputs, raised areas */
+  --ink-800: 241 239 235;     /* hover */
+  --ink-700: 226 223 217;     /* tracks, strong borders */
+  --line: 234 232 227;
+  --line-soft: 241 239 235;
+  --accent: 245 165 36;       /* honey: buttons, active states */
+  --accent-hover: 236 150 20;
+  --accent-soft: 180 83 9;    /* accent as text on the surface */
+  --accent-ink: 41 26 6;      /* text on an accent fill */
+  --chart: 217 119 6;         /* data marks */
+  --chart-track: 252 236 207; /* unfilled part of a meter */
+  --positive: 21 128 61;
+  --caution: 180 83 9;
+  --danger: 190 38 38;
+  --info: 30 90 200;
+  --fog: 87 81 74;
+  --fog-dim: 118 111 103;
+  --fog-faint: 214 210 203;
+  --text-50: 28 25 23;
+  --text-100: 41 37 34;
+  --text-200: 68 63 58;
+  --text-300: 87 82 76;
+  --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04);
+  --shadow-pop: 0 12px 32px -12px rgb(28 25 23 / 0.2);
+  --header-bg: 244 243 240;
+}
+
+html.dark {
   color-scheme: dark;
+  --ink-950: 17 16 14;
+  --ink-900: 28 27 24;
+  --ink-850: 35 33 30;
+  --ink-800: 44 42 38;
+  --ink-700: 60 57 52;
+  --line: 46 44 40;
+  --line-soft: 37 35 32;
+  --accent: 245 170 50;
+  --accent-hover: 250 185 80;
+  --accent-soft: 250 190 95;
+  --accent-ink: 41 26 6;
+  --chart: 212 128 28;
+  --chart-track: 62 48 26;
+  --positive: 74 190 120;
+  --caution: 230 170 70;
+  --danger: 235 110 100;
+  --info: 120 165 235;
+  --fog: 170 164 155;
+  --fog-dim: 133 127 119;
+  --fog-faint: 72 69 63;
+  --text-50: 250 249 247;
+  --text-100: 238 236 232;
+  --text-200: 222 219 213;
+  --text-300: 199 195 188;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-pop: 0 12px 32px -12px rgb(0 0 0 / 0.7);
+  --header-bg: 17 16 14;
 }
 
 html,
@@ -15,32 +80,77 @@ body {
   @apply bg-ink-950 text-zinc-100 font-sans antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: hidden;
+  font-feature-settings: "cv11", "ss01";
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.015em;
 }
 
 /* Accessible keyboard focus everywhere */
 :focus-visible {
-  outline: 2px solid #7c6cff;
+  outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: rgb(var(--accent) / 0.25);
 }
 
 /* Subtle scrollbars for scrollable panes */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2b2b31 transparent;
+  scrollbar-color: rgb(var(--ink-700)) transparent;
 }
 *::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #2b2b31;
+  background: rgb(var(--ink-700));
   border-radius: 8px;
+}
+
+@layer components {
+  /* Standard surface: white card, hairline border, barely-there shadow. */
+  .card {
+    @apply rounded-2xl border border-line bg-ink-900 shadow-card;
+  }
+  /* Interactive surface: the border firms up on hover, nothing glows. */
+  .card-hover {
+    @apply transition-colors duration-150 hover:border-ink-700;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-ink-900 px-3.5 py-2 text-sm font-medium text-zinc-200 transition-colors duration-150 hover:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-md border border-line bg-ink-850 px-2 py-0.5 text-xs font-medium text-zinc-300;
+  }
+
+  /* Small uppercase section label */
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-wider text-fog-dim;
+  }
+
+  /* Dashboard widget title + its one-line description */
+  .widget-title {
+    @apply text-[15px] font-semibold tracking-tight text-zinc-50;
+  }
+  .widget-sub {
+    @apply mt-0.5 text-xs text-fog;
+  }
 }
 
 /* Skeleton shimmer surface */
 .skeleton {
-  background: linear-gradient(90deg, #18181b 25%, #232327 50%, #18181b 75%);
+  background: linear-gradient(90deg, rgb(var(--ink-850)) 25%, rgb(var(--ink-800)) 50%, rgb(var(--ink-850)) 75%);
   background-size: 800px 100%;
 }
 
@@ -50,6 +160,7 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

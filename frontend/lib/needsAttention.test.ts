@@ -1,6 +1,6 @@
-// NeedsAttention derivation tests (pure function, no rendering).
+// Needs-attention selector tests (pure function, no rendering).
 import { describe, expect, it } from "vitest";
-import { selectNeedsAttention } from "./NeedsAttention";
+import { selectNeedsAttention } from "./needsAttention";
 import type { RankedJob } from "@/types/job";
 
 function job(jobId: string, recommendation: "APPLY" | "CONSIDER"): RankedJob {

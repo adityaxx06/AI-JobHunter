@@ -1,6 +1,12 @@
 import type { Config } from "tailwindcss";
 
+// Every colour is a CSS variable (RGB channels) defined per theme in
+// app/globals.css (`html.dark` / `html.light`), so one class name such as
+// `bg-ink-900` or `text-fog` renders correctly in both themes.
+const v = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
 const config: Config = {
+  darkMode: "class",
   content: [
     "./app/**/*.{ts,tsx}",
     "./components/**/*.{ts,tsx}",
@@ -11,47 +17,56 @@ const config: Config = {
     extend: {
       colors: {
         ink: {
-          950: "#0A0A0B", // app background
-          900: "#111113", // surface
-          850: "#161619", // raised surface
-          800: "#18181B", // elevated surface
-          700: "#232326", // borders on dark fills
+          950: v("ink-950"), // app background
+          900: v("ink-900"), // surface
+          850: v("ink-850"), // raised surface / inputs
+          800: v("ink-800"), // hover / elevated
+          700: v("ink-700"), // borders on filled areas
         },
         line: {
-          DEFAULT: "#232327", // subtle neutral border
-          soft: "#1B1B1F",
+          DEFAULT: v("line"),
+          soft: v("line-soft"),
         },
         accent: {
-          DEFAULT: "#7C6CFF", // single restrained accent (violet)
-          soft: "#A99CFF",
-          dim: "rgba(124, 108, 255, 0.12)",
+          DEFAULT: v("accent"),
+          hover: v("accent-hover"),
+          soft: v("accent-soft"), // accent used as text
+          ink: v("accent-ink"), // text on an accent fill
+          dim: "rgb(var(--accent) / 0.14)",
         },
-        positive: "#34D399",
-        caution: "#FBBF24",
-        danger: "#F87171",
+        // Data marks (bars, meters); validated against the card colour per theme.
+        chart: {
+          DEFAULT: v("chart"),
+          track: v("chart-track"),
+        },
+        positive: v("positive"),
+        caution: v("caution"),
+        danger: v("danger"),
+        info: v("info"),
         fog: {
-          DEFAULT: "#A1A1AA", // muted text
-          dim: "#71717A",
-          faint: "#52525B",
+          DEFAULT: v("fog"), // muted text
+          dim: v("fog-dim"),
+          faint: v("fog-faint"),
+        },
+        // Text greys flip with the theme (light text on dark, dark text on light).
+        zinc: {
+          50: v("text-50"),
+          100: v("text-100"),
+          200: v("text-200"),
+          300: v("text-300"),
         },
       },
       fontFamily: {
-        sans: [
-          "Inter",
-          "ui-sans-serif",
-          "system-ui",
-          "-apple-system",
-          "Segoe UI",
-          "Roboto",
-          "sans-serif",
-        ],
+        sans: ["var(--font-sans)", "Inter", "ui-sans-serif", "system-ui", "Segoe UI", "Roboto", "sans-serif"],
+        display: ["var(--font-sans)", "Inter", "ui-sans-serif", "system-ui", "Segoe UI", "Roboto", "sans-serif"],
       },
       boxShadow: {
-        card: "0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.5)",
-        pop: "0 12px 32px -12px rgba(0, 0, 0, 0.65)",
+        card: "var(--shadow-card)",
+        pop: "var(--shadow-pop)",
       },
       borderRadius: {
         xl2: "0.875rem",
+        "4xl": "1.75rem",
       },
       keyframes: {
         shimmer: {
@@ -59,13 +74,13 @@ const config: Config = {
           "100%": { backgroundPosition: "400px 0" },
         },
         rise: {
-          "0%": { opacity: "0", transform: "translateY(8px)" },
+          "0%": { opacity: "0", transform: "translateY(6px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
         },
       },
       animation: {
         shimmer: "shimmer 1.6s linear infinite",
-        rise: "rise 0.35s ease-out both",
+        rise: "rise 0.3s ease-out both",
       },
     },
   },

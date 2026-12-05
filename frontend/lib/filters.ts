@@ -36,22 +36,24 @@ export const LOCATION_OPTIONS: string[] = [
   "Remote",
 ];
 
+// Quick filters (one-tap buttons on the Jobs page).
 export const REMOTE_OPTIONS: OptionItem[] = [
-  { value: "all", label: "All" },
+  { value: "all", label: "Any" },
   { value: "remote", label: "Remote" },
-  { value: "not-remote", label: "Not remote" },
+  { value: "not-remote", label: "On-site" },
 ];
 
 export const MATCH_OPTIONS: OptionItem[] = [
-  { value: "", label: "All" },
-  { value: "90", label: "90+ Excellent" },
-  { value: "80", label: "80+ Strong" },
-  { value: "70", label: "70+ Good" },
-  { value: "60", label: "60+ Maybe" },
+  { value: "", label: "Any" },
+  { value: "60", label: "60+" },
+  { value: "70", label: "70+" },
+  { value: "80", label: "80+" },
+  { value: "90", label: "90+" },
 ];
 
+// "More filters" (dropdowns).
 export const TRUST_OPTIONS: OptionItem[] = [
-  { value: "", label: "All" },
+  { value: "", label: "Any trust" },
   { value: "90", label: "90+ High Trust" },
   { value: "80", label: "80+ Trusted" },
   { value: "70", label: "70+ Moderate+" },
@@ -59,13 +61,19 @@ export const TRUST_OPTIONS: OptionItem[] = [
 
 export const RECOMMENDATION_OPTIONS: OptionItem[] = [
   { value: "", label: "All" },
-  { value: "APPLY", label: "APPLY" },
-  { value: "REVIEW", label: "REVIEW" },
-  { value: "AVOID", label: "AVOID" },
+  { value: "APPLY", label: "Apply" },
+  { value: "CONSIDER", label: "Consider" },
+  { value: "REVIEW", label: "Review" },
+  { value: "AVOID", label: "Avoid" },
 ];
 
+/** Label for a filter value, falling back to the raw value. */
+export function optionLabel(options: OptionItem[], value: string): string {
+  return options.find((option) => option.value === value)?.label ?? value;
+}
+
 export const EMPLOYMENT_OPTIONS: OptionItem[] = [
-  { value: "", label: "All" },
+  { value: "", label: "Any job type" },
   { value: "Internship", label: "Internship" },
   { value: "Full-time", label: "Full-time" },
   { value: "Part-time", label: "Part-time" },

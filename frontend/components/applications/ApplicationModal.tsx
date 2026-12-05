@@ -1,12 +1,14 @@
 "use client";
 
-// Application detail modal: status transitions, explicit notes saving,
-// applied date, and links. No autosave — Save Notes is deliberate.
-// Failures restore the previous state and show an honest message.
+// Application detail dialog: status (one-tap pills), notes, applied date and
+// a link to the job. No autosave — "Save changes" is deliberate. Failures
+// keep the dialog open with an honest message.
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { StatusBadge } from "@/components/applications/StatusBadge";
+import { StatusDot } from "@/components/applications/StatusBadge";
 import { CloseIcon } from "@/components/ui/icons";
+import { CompanyAvatar } from "@/components/ui/motion";
+import { cn } from "@/lib/utils";
 import { APPLICATION_STATUSES, statusLabel } from "@/lib/applicationStatus";
 import { formatRelativeDate } from "@/lib/format";
 import type { ApplicationItem } from "@/types/job";
@@ -67,16 +69,17 @@ export function ApplicationModal({
       aria-modal="true"
       aria-label={`Application for ${application.title ?? "a role"}`}
     >
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
-      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line bg-ink-900 p-5 sm:rounded-2xl sm:p-6">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
+      <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line bg-ink-900 p-5 shadow-pop sm:rounded-2xl sm:p-6">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="truncate text-lg font-semibold tracking-tight">
-              {application.title ?? "Company information unavailable"}
-            </h2>
-            {application.company ? (
-              <p className="mt-0.5 truncate text-sm text-fog">{application.company}</p>
-            ) : null}
+          <div className="flex min-w-0 items-start gap-3">
+            <CompanyAvatar name={application.company ?? application.title} size={40} className="rounded-full" />
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold leading-snug tracking-tight">{application.title ?? "Untitled role"}</h2>
+              <p className="mt-0.5 truncate text-sm text-fog">
+                {[application.company, applied].filter(Boolean).join(" · ") || "Company not listed"}
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -88,37 +91,37 @@ export function ApplicationModal({
           </button>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <StatusBadge status={status} />
-          {applied ? <span className="text-xs text-fog-dim">{applied}</span> : null}
-        </div>
-
-        <div className="mt-4">
-          <label
-            htmlFor="application-status"
-            className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-fog-dim"
-          >
-            Status
-          </label>
-          <select
-            id="application-status"
-            value={status}
-            onChange={(event) => setStatus(event.target.value)}
-            disabled={saving}
-            className="w-full rounded-lg border border-line bg-ink-850 px-2.5 py-2 text-sm text-zinc-200 focus:outline-none disabled:opacity-60"
-          >
-            {APPLICATION_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {statusLabel(value)}
-              </option>
-            ))}
-          </select>
-        </div>
+        <fieldset className="mt-5" disabled={saving}>
+          <legend className="mb-2 text-xs font-medium text-fog">Status</legend>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Status">
+            {APPLICATION_STATUSES.map((value) => {
+              const active = value === status;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setStatus(value)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-60",
+                    active
+                      ? "border-accent bg-accent/[0.14] text-zinc-50"
+                      : "border-line bg-ink-900 text-fog hover:bg-ink-850 hover:text-zinc-100",
+                  )}
+                >
+                  <StatusDot status={value} />
+                  {statusLabel(value)}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
 
         <div className="mt-4">
           <label
             htmlFor="application-notes"
-            className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-fog-dim"
+            className="mb-2 block text-xs font-medium text-fog"
           >
             Notes
           </label>
@@ -133,7 +136,7 @@ export function ApplicationModal({
             rows={4}
             maxLength={NOTES_MAX_LENGTH + 100}
             placeholder="Recruiter contact, interview rounds, follow-ups…"
-            className="w-full resize-y rounded-lg border border-line bg-ink-850 px-3 py-2 text-sm text-zinc-200 placeholder:text-fog-faint focus:outline-none disabled:opacity-60"
+            className="w-full resize-y rounded-xl border border-line bg-ink-900 px-3 py-2 text-sm text-zinc-200 placeholder:text-fog-dim focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-60"
           />
           <div className="mt-1 flex items-center justify-between text-xs">
             <span className={notesTooLong ? "text-danger" : "text-fog-dim"}>
@@ -156,20 +159,12 @@ export function ApplicationModal({
           </p>
         ) : null}
 
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!canSave}
-            className="inline-flex flex-1 items-center justify-center rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? "Saving…" : "Save Notes"}
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+          <button type="button" onClick={handleSave} disabled={!canSave} className="btn-primary flex-1 py-2.5">
+            {saving ? "Saving…" : "Save changes"}
           </button>
-          <Link
-            href={`/jobs/${application.job_id}`}
-            className="inline-flex flex-1 items-center justify-center rounded-lg border border-line bg-ink-850 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-ink-800"
-          >
-            View Job
+          <Link href={`/jobs/${application.job_id}`} className="btn-ghost flex-1 py-2.5">
+            View job
           </Link>
         </div>
       </div>

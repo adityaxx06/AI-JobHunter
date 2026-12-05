@@ -1,27 +1,34 @@
-// Application status badge. Text label always present (never color-only);
-// unknown backend values degrade to a neutral chip instead of crashing.
+// Application status badge: a neutral chip with a small coloured dot. The
+// text label is always present (never colour-only); unknown backend values
+// get a grey dot instead of crashing.
 import { cn } from "@/lib/utils";
 import { statusLabel } from "@/lib/applicationStatus";
 
-const STATUS_STYLES: Record<string, string> = {
-  saved: "bg-fog/10 text-fog border-line",
-  applied: "bg-sky-400/10 text-sky-300 border-sky-400/25",
-  assessment: "bg-caution/10 text-caution border-caution/25",
-  interview: "bg-accent/10 text-accent-soft border-accent/25",
-  offer: "bg-positive/10 text-positive border-positive/25",
-  rejected: "bg-danger/10 text-danger border-danger/25",
-  withdrawn: "bg-fog/10 text-fog-dim border-line",
+export const STATUS_DOTS: Record<string, string> = {
+  saved: "bg-fog-dim",
+  applied: "bg-info",
+  assessment: "bg-caution",
+  interview: "bg-chart",
+  offer: "bg-positive",
+  rejected: "bg-danger",
+  withdrawn: "bg-fog-faint",
 };
 
-export function StatusBadge({ status }: { status: string }) {
-  const className = STATUS_STYLES[status] ?? "bg-fog/10 text-fog border-line";
+export function StatusDot({ status, className }: { status: string; className?: string }) {
+  return (
+    <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOTS[status] ?? "bg-fog-dim", className)} aria-hidden="true" />
+  );
+}
+
+export function StatusBadge({ status, className }: { status: string; className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide",
+        "inline-flex items-center gap-1.5 rounded-md border border-line bg-ink-850 px-2 py-0.5 text-xs font-medium text-zinc-200",
         className,
       )}
     >
+      <StatusDot status={status} />
       {statusLabel(status)}
     </span>
   );

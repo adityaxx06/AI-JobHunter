@@ -1,166 +1,393 @@
+<div align="center">
+
 # AI-JobHunter
 
-> Automatically discover relevant internships and entry-level jobs from legitimate sources, normalize and deduplicate them, evaluate match and trust scores, rank opportunities, and present the best opportunities with direct application links.
+**An AI-powered job and internship radar for India.**
 
-**Status:** Phase 11 — Daily email digest. A morning + evening run (Windows Task Scheduler) finds new India/remote internships and fresher jobs — Google Jobs via SerpApi (LinkedIn, Naukri, Indeed, Internshala listings), Adzuna, Himalayas, Jobicy, Tavily search → ATS boards — drops foreign-only roles before saving, scores them with Gemini, collects hiring news (company drives, internship programs), and emails a remote-first digest. Each job/news item is emailed once. Dashboard, API, tracker unchanged. No auth; no auto-apply.
+It finds fresher jobs and internships twice a day, scores each one against
+your profile with Gemini, and emails you the best matches.
 
-## Quick start: the daily digest
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-14-000000?logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3FCF8E?logo=supabase&logoColor=white)
+![Gemini](https://img.shields.io/badge/Google-Gemini-8E75B2?logo=googlegemini&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-yellow)
+
+</div>
+
+---
+
+## Table of contents
+
+- [About](#about)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Tech stack](#tech-stack)
+- [Project structure](#project-structure)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Usage](#usage)
+- [API reference](#api-reference)
+- [Running tests](#running-tests)
+- [Security and privacy](#security-and-privacy)
+- [Documentation](#documentation)
+- [License](#license)
+
+## About
+
+Looking for a first job means checking LinkedIn, Naukri, Internshala and
+dozens of company career pages every day. Most listings turn out to be
+senior roles, foreign-only roles, duplicates or outright scams.
+
+AI-JobHunter does that searching for you. It collects listings from trusted
+sources, keeps only roles open to candidates in India (remote first), asks
+Gemini how well each one fits your skills and how trustworthy it looks, and
+sends you a short email with the best matches every morning and evening. A
+web dashboard lets you browse everything it found, save jobs and track your
+applications.
+
+It never applies to jobs on your behalf. You read the listing and apply on
+the original site.
+
+## Features
+
+### Job discovery
+- Collects jobs from **Google Jobs** (via SerpApi, which covers LinkedIn,
+  Naukri, Indeed and Internshala listings), **Adzuna**, **Himalayas**,
+  **Jobicy**, and company job boards on **Greenhouse**, **Lever** and
+  **Ashby** found through **Tavily** web search.
+- Cleans every listing into one format and removes duplicates.
+- Drops roles restricted to other countries before anything is saved.
+
+### AI matching
+- A rule-based prefilter rejects senior titles and roles asking for 3+ years
+  of experience.
+- **Gemini** scores each new job with a match score, a trust score (scam
+  signals lower it), a verdict (Apply, Consider, Review or Avoid), the skills
+  you match, the skills you are missing, and a short reason.
+- Jobs are ranked from the stored scores, so browsing the dashboard never
+  calls the AI.
+
+### Daily email digest
+- Runs at 08:00 and 19:00 through Windows Task Scheduler.
+- Remote roles come first; India on-site roles appear only when the match is
+  strong.
+- Includes hiring news: company fresher drives and internship programs,
+  summarised by Gemini.
+- Each job and news item is emailed once. Every run also saves an HTML
+  preview of the email.
+
+### Dashboard
+
+| Page | What it shows |
+|---|---|
+| **Dashboard** | New jobs, AI verdicts, match quality, jobs found per day, top matches, hiring news, top locations and skills to learn |
+| **Jobs** | Every job found, with search, sort and filters (work mode, match %, AI verdict, role, location, trust, job type) |
+| **Job details** | Match gauge, trust score, why it matches, skills to strengthen, the full description, and Apply / Save / Track buttons |
+| **Saved** | Bookmarked jobs, with "Mark applied" |
+| **Applications** | A board with Saved, Applied, Assessment, Interview, Offer and Closed columns, plus notes |
+| **News** | Hiring news, filterable by type, company and date |
+| **Profile** | Skills, target roles, locations and job preferences |
+
+Light and dark themes, a `Ctrl+K` quick search, and layouts that work on a
+phone.
+
+### Resume upload
+- Upload a PDF, DOCX or TXT resume and Gemini suggests skills and roles to
+  add to your profile.
+- Nothing changes until you review the suggestions and apply them. The file
+  is read in memory and never stored.
+
+## How it works
+
+```
+ Job sources                     Worker (Python, runs on a schedule)
+ ───────────                     ───────────────────────────────────
+ Google Jobs (SerpApi) ─┐
+ Adzuna                 │        1. Collect jobs, clean them, remove duplicates
+ Himalayas, Jobicy      ├──────▶ 2. Drop jobs not open to India
+ Company boards         │        3. Save new jobs to the database
+ (Greenhouse, Lever,    │        4. Score each new job with Gemini
+  Ashby, found via      │        5. Collect hiring news (Tavily + Gemini)
+  Tavily search)       ─┘        6. Pick the best jobs and email the digest
+                                          │
+                                          ▼
+                                 Supabase (PostgreSQL)
+                                          │
+                                          ▼
+                                 FastAPI backend (port 8001)
+                                          │
+                                          ▼
+                                 Next.js dashboard (port 3000)
+```
+
+1. **Collect.** The worker asks each enabled source for fresher and intern
+   roles that match your target roles. Tavily finds company job boards, plus
+   LinkedIn, Indeed and Internshala listings that are kept as links only.
+2. **Filter.** Foreign-only roles are dropped, and the prefilter removes
+   senior roles.
+3. **Save.** New jobs are stored in PostgreSQL; jobs already seen are
+   updated, not duplicated.
+4. **Score.** Gemini analyses each new job against your profile. The number
+   of AI calls per run is capped.
+5. **News.** Tavily searches for hiring announcements; Gemini screens and
+   summarises them.
+6. **Email.** Remote roles need a match of at least 60 and India on-site roles
+   at least 70. Postings older than 7 days, "Avoid" verdicts and low-trust
+   jobs are left out.
+
+Each step is isolated, so one failing source never stops the rest of the
+run. A run without the live switch is a dry run: it searches and writes the
+email preview, but saves nothing, calls no AI and sends nothing.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Dashboard | Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS 3, Framer Motion |
+| API | FastAPI, Pydantic, Uvicorn |
+| Worker | Python 3.11 (standard library first) |
+| Database | PostgreSQL on Supabase, accessed with psycopg 3 and plain parameterised SQL |
+| AI | Google Gemini |
+| Search and data | SerpApi (Google Jobs), Tavily, Adzuna, Himalayas, Jobicy, Greenhouse, Lever, Ashby |
+| Email | SMTP (for example, Gmail) |
+| Scheduling | Windows Task Scheduler |
+| Testing | pytest, Vitest |
+
+## Project structure
+
+```
+AI-JobHunter/
+├── frontend/          Next.js dashboard
+│   ├── app/           pages (dashboard, jobs, saved, applications, news, profile)
+│   ├── components/    UI components
+│   └── lib/           API client and helpers
+├── backend/           FastAPI app
+│   └── app/
+│       ├── api/routes/        REST endpoints
+│       ├── db/repositories/   SQL queries
+│       └── schemas/           request and response models
+├── worker/            the scheduled job hunter
+│   ├── sources/       one connector per job source
+│   ├── processors/    normalise, deduplicate, filter, score
+│   ├── news/          hiring news collection
+│   ├── notifications/ email digest
+│   ├── pipelines/     daily run, ingestion, intelligence, ranking
+│   └── main.py        command line entry point
+├── ai/                Gemini provider and prompts
+├── supabase/          database migrations and sample profile
+├── automation/        Task Scheduler scripts and run logs
+├── docs/              detailed technical notes
+└── start_dashboard.ps1   starts the API and the dashboard together
+```
+
+## Getting started
+
+### Prerequisites
+
+- Python 3.11
+- Node.js 18 or newer
+- A Supabase project (the free tier is enough)
+- API keys for the features you want (see [Configuration](#configuration))
+
+### 1. Clone and configure
 
 ```powershell
-# keys go in .env: SERPAPI_API_KEY, ADZUNA_APP_ID/ADZUNA_APP_KEY, SMTP_USERNAME/SMTP_PASSWORD/EMAIL_TO
-python -m worker.main --test-email              # verify email
-python -m worker.main --daily                   # dry run: preview in automation/logs/digest-latest.html
-python -m worker.main --daily --live            # save + score + email
-.\automation\schedules\install_task.ps1         # schedule 08:00 + 19:00 on this laptop
+git clone https://github.com/adityaxx06/JobHunter.ai.git
+cd JobHunter.ai
+copy .env.example .env
 ```
 
-Dashboard: `.\start_dashboard.ps1` opens the API (port 8001) and the website (port 3000) in two windows, then the browser at http://localhost:3000/dashboard. Close the two windows to stop.
+Fill in `.env` with your keys. It is ignored by git; never commit it.
 
-Apply `supabase/migrations/002_hiring_news.sql` once (Supabase SQL editor) so hiring news is remembered between runs. See [automation/README.md](automation/README.md) and [docs/sources.md](docs/sources.md).
+### 2. Set up the database
 
-## 1. Project overview
+In the Supabase SQL editor, run these files in order:
 
-Entry-level job search is noisy and scam-prone. AI-JobHunter will discover postings from legitimate sources (company career pages, Greenhouse/Lever/Ashby ATS APIs, legitimate search entry points, manual curation), normalize + deduplicate them, score match + trust with Gemini, rank, and show direct application links.
+1. `supabase/migrations/001_initial_schema.sql`: tables, indexes and row-level security
+2. `supabase/migrations/002_hiring_news.sql`: hiring news table
+3. `supabase/seed.sql`: a sample fresher profile that the dashboard uses
 
-Target profile (roles, locations, skills) stays configurable, never hardcoded. Initial roles: Software Developer, Software Engineer, Java Developer, Backend Developer, Backend Engineer, Full Stack Developer, Web Developer, Python Developer, AI/ML Intern, AI Engineer Intern, Machine Learning Intern — extensible without restructuring.
+Then copy the database connection string into `.env` as `DATABASE_URL`.
 
-## 2. Architecture
+### 3. Install dependencies
 
-```
-sources/* (adapters -> worker/sources/base.py)
-  -> worker/processors: normalizer -> deduplicator -> filter
-  -> worker/processors/scorer (ai/match_engine + ai/trust_engine via ai/providers/base.py)
-  -> worker/processors/ranker
-  -> database (Supabase/Postgres, planned)
-  -> backend (FastAPI) -> frontend (Next.js)
-  -> automation (schedules + notifications)
-```
-
-- `frontend/` — Next.js 14 dashboard (App Router): `/dashboard`, `/jobs`
-  explorer with server-side search/filters/sort/pagination, `/jobs/[jobId]`
-  details, `/applications` tracker. Dark-first Tailwind UI, typed API client.
-- `backend/` — FastAPI API: health, jobs (search/filter/sort/page), job
-  detail + stored intelligence, matches, deterministic rankings (zero AI
-  calls), applications CRUD, saved-jobs. Parameterized psycopg access.
-- `worker/` — discovery (mock + Greenhouse/Lever/Ashby + search), normalize →
-  deduplicate → persist (opt-in), Gemini intelligence (opt-in), ranking.
-- `ai/` — provider-independent Gemini layer (server/worker-side only).
-- `database/` — legacy reference copies (Phase 2 canonical schema is `supabase/`).
-- `supabase/` — PostgreSQL migrations (`migrations/001_initial_schema.sql`), `seed.sql`, `config.toml`. See Database section below.
-- `automation/` — schedules/notifications (future).
-- `docs/` — architecture, job-schema, scoring, sources, ranking, intelligence, roadmap.
-
-## 3. Tech stack
-
-- Frontend: Next.js 14, TypeScript, Tailwind CSS 3, App Router.
-- Backend: Python 3.11, FastAPI, Pydantic / pydantic-settings, Uvicorn.
-- Worker: Python (discovery connectors, persistence, Gemini intelligence, ranking).
-- Database: PostgreSQL via Supabase (migrations versioned in `supabase/`).
-- AI: Gemini API (primary), provider-independent (`ai/providers/base.py`); worker-only calls, never from the browser.
-
-## 4. Development setup
-
-Frontend (independent):
-
-```bash
-cd frontend
-npm install
-npm run dev    # http://localhost:3000
-npm run build  # production check
-```
-
-Backend (independent):
-
-```bash
+```powershell
+# API and worker
 cd backend
 python -m venv .venv
-.venv/Scripts/activate  # Windows
+.venv\Scripts\activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
-# GET http://127.0.0.1:8001/api/health
+cd ..
+
+# Dashboard
+cd frontend
+npm ci
+cd ..
 ```
 
-Worker (independent):
+The backend requirements also cover the worker, so run worker commands with
+this virtual environment active.
+
+### 4. Run the dashboard
+
+On Windows, one command starts everything:
+
+```powershell
+.\start_dashboard.ps1
+```
+
+It opens the API and the website in two windows, then opens
+http://localhost:3000/dashboard. Close the two windows to stop.
+
+On any OS, start them in two terminals instead:
 
 ```bash
-python worker/main.py
+# terminal 1: from the repo root, with the virtual environment active
+python -m uvicorn app.main:app --app-dir backend --port 8001
+
+# terminal 2
+cd frontend
+npm run dev
 ```
 
-Notes: run from repo root `python worker/main.py` or `cd worker`. No scraping, no Gemini calls in Phase 1.
+The interactive API docs are at http://127.0.0.1:8001/docs.
 
-## 5. Environment variables
+## Configuration
 
-Copy `.env.example` to `.env` (never commit `.env`):
+All settings live in `.env`. `.env.example` lists every option with a safe
+default.
 
+### API keys
+
+| Setting | Used for | Where to get it |
+|---|---|---|
+| `DATABASE_URL` | Saving jobs, the dashboard | Supabase, Project settings > Database |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Job scoring, news summaries, resume upload | [Google AI Studio](https://aistudio.google.com) |
+| `SERPAPI_API_KEY` | Google Jobs source | [serpapi.com](https://serpapi.com) |
+| `TAVILY_API_KEY` | Company job boards, hiring news | [tavily.com](https://tavily.com) |
+| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna source (optional) | [developer.adzuna.com](https://developer.adzuna.com) |
+| `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_TO` | Sending the email | For Gmail, create an app password |
+
+### Feature switches
+
+Every feature is off by default. Turn on what you need:
+
+| Switch | Turns on |
+|---|---|
+| `GOOGLE_JOBS_ENABLED`, `ADZUNA_ENABLED`, `HIMALAYA_ENABLED`, `JOBICY_ENABLED` | Each job source |
+| `SEARCH_PROVIDER=tavily` and `ENABLE_LIVE_INGESTION=true` | Company job boards found through Tavily |
+| `PERSIST_DISCOVERY=true` | Saving jobs to the database |
+| `AI_ENABLED=true` | Gemini scoring |
+| `NEWS_ENABLED=true` | Hiring news |
+| `EMAIL_ENABLED=true` | Sending the email |
+
+### Digest settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `NOTIFY_MIN_SCORE` | 60 | Minimum match for remote roles |
+| `NOTIFY_ONSITE_MIN_SCORE` | 70 | Minimum match for India on-site roles |
+| `NOTIFY_MAX_JOBS` | 20 | Most jobs in one email |
+| `NOTIFY_MAX_ONSITE` | 8 | Most on-site jobs in one email |
+| `LATEST_MAX_AGE_DAYS` | 7 | Oldest posting age to include |
+| `NEWS_MAX_ITEMS` | 8 | Most news items per run |
+| `AI_MAX_JOBS_PER_RUN` | 20 | Most jobs scored by Gemini per run |
+
+## Usage
+
+### Run the digest
+
+```powershell
+python -m worker.main --test-email     # send a test email
+python -m worker.main --daily          # dry run: preview only
+python -m worker.main --daily --live   # full run: save, score and email
 ```
-GEMINI_API_KEY=            # server-side only — NEVER expose to Next.js client
-GEMINI_MODEL=
-DATABASE_URL=
-SUPABASE_URL=
-SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-API_HOST= / API_PORT=
-NOTIFICATION_WEBHOOK_URL= / CRON_SCHEDULE=
+
+Every run writes the email to `automation/logs/digest-latest.html`, so you
+can open it in a browser.
+
+### Schedule it
+
+```powershell
+.\automation\schedules\install_task.ps1                         # 08:00 and 19:00
+.\automation\schedules\install_task.ps1 -Times "07:30","20:00"  # your own times
+.\automation\schedules\uninstall_task.ps1                       # remove the task
 ```
 
-Frontend uses only `NEXT_PUBLIC_API_URL` (see `frontend/.env.example`). Security: `.gitignore` covers `.env`, `.env.*` (except `!.env.example`), `__pycache__/`, `node_modules/`, `.next/`, `.venv/`, `*.pyc` / `*.py[cod]`.
+The task uses the `python` on your PATH. Pass `-Python <path>` to use another
+one, such as `backend\.venv\Scripts\python.exe`. If the computer is off at a
+scheduled time, the run starts when it is back on. Each run writes a log to
+`automation/logs/`, and the newest 60 logs are kept.
 
-## Configuration (Supabase + backend)
+On Linux or macOS, schedule `python -m worker.main --daily --live` with cron.
 
-1. Create/configure a Supabase project (dashboard) — nothing in this repo connects automatically.
-2. Obtain database connection details: `DATABASE_URL` (Postgres connection string), `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` (backend-only).
-3. Put credentials into a local `.env` (copy from `.env.example`). The backend reads `.env` via `backend/app/core/config.py`; the worker reads `DATABASE_URL` from the environment.
-4. Never commit `.env` (gitignored; only `.env.example` with empty placeholders is tracked).
-5. Start the backend: `cd backend && pip install -r requirements.txt && uvicorn app.main:app --reload`.
-6. Test `GET /api/health` → `{"status":"ok","service":"AI-JobHunter API"}` (works with or without a database).
-7. Test `GET /api/db/health` → `{"status":"ok","database":"connected"}` when reachable, or `{"status":"not_configured","database":"not_configured"}` when `DATABASE_URL` is absent. No credentials are ever returned.
+### Other worker commands
 
-Apply schema/seed explicitly on a dev database only: `supabase db reset` (migrations + `supabase/seed.sql`). Never auto-run against remote.
+| Command | What it does |
+|---|---|
+| `python -m worker.main --readiness` | Shows which keys and database are configured, without any network calls |
+| `python -m worker.main --discover --provider tavily --dry-run` | Previews Tavily discovery without saving |
+| `python -m worker.main --enrich --limit 20` | Scores saved jobs that have not been scored yet |
+| `python -m worker.main --daily --no-news --no-email` | Runs the daily job without news or email |
 
-## Database (Supabase PostgreSQL)
+## API reference
 
-Supabase PostgreSQL is the database. No Prisma — schema changes live as version-controlled SQL in `supabase/migrations/` (safe to run from a clean DB), never dashboard-only edits.
+All routes start with `/api`. The app serves one built-in profile, so there is
+no login. Full request and response details are in the interactive docs at
+`/docs`.
 
-- `supabase/migrations/001_initial_schema.sql` — 12 tables (`profiles, profile_skills, target_roles, target_locations, companies, jobs, job_sources, job_matches, saved_jobs, applications, search_queries, notifications`) with constraints, indexes, RLS, and `updated_at` triggers. Details in `docs/job-schema.md`.
-- `supabase/seed.sql` — generic MCA fresher dev profile (skills, learning skills, 11 target roles, locations incl. Remote). No personal data. Apply via `supabase db reset` once the CLI is available.
-- `supabase/config.toml` — minimal CLI config (CLI not installed locally; `supabase init/link` will expand it when you authorize a project).
-- Security: RLS on all user tables (owner-or-unclaimed MVP policies, tightened when Auth ships); `companies/jobs/job_sources` public-read, backend-write. Service-role key backend-only, never in frontend or source.
+| Area | Routes |
+|---|---|
+| Health | `GET /health`, `GET /db/health` |
+| Jobs | `GET /jobs` (search, filters, sort, pagination), `GET /jobs/{job_id}` |
+| Matches and ranking | `GET /matches/{profile_id}`, `GET /rankings/{profile_id}` |
+| Dashboard | `GET /insights/{profile_id}?days=7\|30\|90`, `GET /news` |
+| Saved jobs | `GET /saved-jobs/{profile_id}`, `GET /saved-jobs/{profile_id}/jobs`, `POST` / `DELETE /saved-jobs/{profile_id}/{job_id}` |
+| Applications | `GET` / `POST /applications/{profile_id}`, `GET` / `PATCH /applications/{profile_id}/{job_id}` |
+| Profile | `GET` / `PATCH /profiles/{profile_id}`; add, edit and remove skills, roles and locations; `POST /profiles/{profile_id}/resume/parse` |
 
-Local workflow (requires Supabase CLI + Docker, neither installed here — nothing done automatically):
+## Running tests
 
-```bash
-npm i -g supabase
-supabase start     # local stack
-supabase db reset  # migrations + seed
-# supabase link + supabase db push — only when YOU authorize a remote project
+```powershell
+cd backend
+python -m pytest -q                # API tests
+cd ..
+python -m pytest worker/tests -q   # worker tests
+cd frontend
+npm test                           # dashboard tests
 ```
 
-## 6. Current status
+Tests use fakes and never touch real data or paid APIs. Tests against live
+services run only when you opt in with `RUN_GEMINI_LIVE_TESTS=true` or
+`RUN_DB_INTEGRATION_TESTS=true`.
 
-Completed through Phase 5.5F (final polish):
+## Security and privacy
 
-- [x] Foundation, Supabase schema (12 tables + RLS), FastAPI + psycopg layer
-- [x] Discovery framework + Greenhouse/Lever/Ashby connectors + search (all conservative, offline-safe)
-- [x] Persistence (opt-in), Gemini intelligence (opt-in, validated), deterministic ranking (zero-AI API)
-- [x] FastAPI dashboard API: jobs, detail + intelligence, matches, rankings, applications CRUD, saved-jobs
-- [x] Next.js dashboard: overview, job explorer (`/jobs`), job details (`/jobs/[jobId]`), application tracker (`/applications`), shared save state
+- **No auto-apply.** The project has no code that applies to jobs.
+- **No scraping of protected sites.** LinkedIn, Indeed and Internshala results
+  are kept as links you open yourself. There is no login bypass and no
+  browser automation.
+- **Secrets stay on the server.** API keys and the database URL are used only
+  by the backend and the worker. The browser only knows the API address.
+- **Resumes are not stored.** An uploaded resume is read in memory and
+  discarded.
+- **Row-level security** is enabled on every user table in the database.
 
-- [x] Phase 11 — daily digest: Google Jobs (SerpApi) + Adzuna connectors, pre-save India/remote filter, hiring news (Tavily news + Gemini), remote-first email digest (SMTP), sent-once tracking, Windows scheduling (`automation/`)
+## Documentation
 
-Explicitly NOT active: auth, auto-apply, reading job-alert emails from Gmail (planned).
+| File | Topic |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | System design and key decisions |
+| [docs/sources.md](docs/sources.md) | Every job source, its limits and settings |
+| [docs/intelligence.md](docs/intelligence.md) | How Gemini scores a job |
+| [docs/ranking.md](docs/ranking.md) | How jobs are ranked |
+| [docs/job-schema.md](docs/job-schema.md) | Database tables |
+| [docs/operations.md](docs/operations.md) | Running and troubleshooting |
+| [automation/README.md](automation/README.md) | Scheduling details |
 
-## 7. Phases
+## License
 
-- Phase 1 — Foundation (done)
-- Phase 2 — Database (done)
-- Phase 3 — User/job profile data layer (done)
-- Phase 4.1–4.3 — Discovery framework, Greenhouse/Lever/Ashby, search (done)
-- Phase 5.1 — Persistence (done)
-- Phase 5.2 — Gemini intelligence (done)
-- Phase 5.3 — Ranking (done)
-- Phase 5.4 — FastAPI intelligence API (done)
-- Phase 5.5A–5.5F — Dashboard, cards, explorer, details, tracker, polish (done)
-- Phase 6–10 — Tavily discovery, ATS resolver, aggregator leads, remote boards (done)
-- Phase 11 — Daily email digest + hiring news + scheduling (done)
-
-Next: remember discovered company job boards and re-check them daily; hiring news on the dashboard; optional Gmail job-alert parsing.
+Released under the [MIT License](LICENSE).
