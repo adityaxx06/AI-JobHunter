@@ -129,7 +129,9 @@ Source discovery (per source, failures isolated)
   retry). 400/429/5xx/network map to typed errors; per-keyword failures land
   in `source.last_errors` while healthy keywords still contribute.
 - Mapping: documented fields only — `title` (required), `companyName`,
-  `locationRestrictions[].name` (empty means worldwide → "Remote"),
+  `locationRestrictions[].name` (empty means worldwide → "Remote";
+  `is_remote` is always true — Himalayas lists remote jobs only, so
+  restrictions name where the remote hire must live, e.g. "India"),
   `employmentType`, `seniority` (list or string), sanitized-HTML
   `description` via the shared helper, numeric salaries, `currency`.
   `pubDate` (Unix epoch, seconds or millis) → `posted_at`; `expiryDate` and
@@ -182,6 +184,78 @@ Source discovery (per source, failures isolated)
 - Optional live test: `JOBICY_LIVE_TEST=true pytest
   worker/tests/test_jobicy_live.py -v` (two read-only requests — search +
   field probe, never in the suite).
+
+## Google Jobs via SerpApi (Phase 11)
+
+- Why: LinkedIn, Indeed, Internshala and Naukri have no public APIs and forbid
+  scraping. Google's job search already aggregates their postings; SerpApi
+  exposes it as a documented, paid-with-free-tier JSON API
+  (`GET https://serpapi.com/search?engine=google_jobs&q=..&location=India&gl=in&hl=en&api_key=..`,
+  https://serpapi.com/google-jobs-api). No site is scraped by this project.
+- Files: `worker/sources/google_jobs/` (`config.py`, `client.py`, `parser.py`,
+  `source.py`); shared keyed transport `worker/sources/http_json.py` (URLs carry
+  the key, so they are never logged or put in errors). Registered as
+  `google_jobs` (`source_type` `job_board`); idle unless enabled + keyed.
+- Budget: free plan 250 searches/month, 1 per uncached query, 10 results per
+  page, pagination not walked. `GOOGLE_JOBS_QUERIES_PER_RUN=3` x 2 runs/day ≈
+  186/month. Queries rotate per 12-hour slot (`worker/utils/rotation.py`).
+- Mapping: `title`, `company_name`, `location`, `description`,
+  `detected_extensions.schedule_type` → employment type; first
+  `apply_options[].link` (tracking params stripped) else `share_link` →
+  `apply_url`; `via` ("LinkedIn", "Naukri.com"…) kept in `raw_data` and in
+  `job_sources.metadata.via` for display. Remote from `work_from_home` or
+  "remote/work from home/anywhere" text. `posted_at` is converted from Google's
+  relative label ("3 days ago") against the run clock; the label is kept in
+  `raw_data.posted_at_label`; unknown labels stay `None`. Salary text is not
+  parsed into numbers.
+
+## Adzuna (Phase 11)
+
+- Official API (https://developer.adzuna.com):
+  `GET https://api.adzuna.com/v1/api/jobs/{country}/search/1?app_id=..&app_key=..&what=..&max_days_old=3&sort_by=date&results_per_page=50`.
+  `ADZUNA_COUNTRY=in` by default — confirm once with a live dry run (the docs'
+  country list is JavaScript-rendered and could not be verified offline).
+- Files: `worker/sources/adzuna/` (same split). Registered as `adzuna`.
+- Mapping: highlight markup stripped from title/description; `created` →
+  `posted_at`; `redirect_url` → `apply_url`; predicted salaries
+  (`salary_is_predicted`) dropped as non-employer data; ", India" appended when
+  `location.area[0]` is the country so the geography gate can verify it.
+- Terms: free key for evaluation and personal job search; displayed listings
+  are credited "Adzuna" with a link to the local site (the email footer does
+  this whenever Adzuna jobs appear).
+
+## Pre-save geography filter (Phase 11)
+
+`worker/processors/filter/geography.py` runs the shared
+`eligibility.check_geography` rule after normalize/dedupe and before
+persistence (daily run and, via the `job_filter` hook, Tavily ingestion):
+India-based and worldwide-remote roles are kept, unknown/ambiguous locations
+are kept (the digest is stricter), explicitly foreign-restricted roles
+("Remote - US", "London") are dropped before they cost storage or Gemini quota.
+
+## Hiring news (Phase 11)
+
+- Tavily `topic=news` (`time_range=week`) over a rotating list: five generic
+  queries ("off campus drive freshers software engineers India", …) plus
+  "<company> hiring freshers internship" for `NEWS_COMPANIES` (default TCS,
+  Infosys, Wipro, HCLTech, Tech Mahindra, Accenture, Cognizant, Capgemini, IBM,
+  Google, Microsoft, Amazon, Deloitte, Zoho, Flipkart). 3 queries/run.
+- Screen (`worker/news/collector.py`): social and messaging domains dropped
+  first (Facebook, Instagram, X, YouTube, Telegram, WhatsApp… — reposts and
+  paid-"internship" ads; add more with `NEWS_BLOCKED_DOMAINS`); whole-word
+  hiring terms required; titles about layoffs, results, stock moves or scams
+  dropped; URL + title dedupe (syndicated copies).
+- Gemini (`worker/news/summarizer.py`, live runs with `AI_ENABLED=true`,
+  max `NEWS_AI_MAX_ITEMS`): confirms relevance and extracts company, type,
+  roles, eligibility, deadline, location scope, 2-sentence summary — facts from
+  the snippet only. Paid courses/training and third parties advertising an
+  internship "in collaboration with" a big company are marked not relevant.
+  "Not relevant" drops an item; one Gemini could not check (error after
+  `GEMINI_RETRIES`, or over the cap) is held back — not emailed, not stored —
+  so a later run can check it.
+- Storage: `public.hiring_news` (migration `002_hiring_news.sql`), unique by
+  URL, `notified_at` set after a successful email. Without the migration, live
+  runs leave news out of the email (they could not avoid repeats).
 
 ## Search discovery (Phase 4.3 abstraction; mock default, Tavily opt-in 6.0)
 

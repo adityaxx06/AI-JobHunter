@@ -35,6 +35,8 @@ TAVILY_API_HOST = "https://api.tavily.com"
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 MAX_RESULTS_CAP = 10
 SNIPPET_MAX_CHARS = 1500
+#: Documented ``topic`` values (docs.tavily.com search endpoint).
+TAVILY_TOPICS = ("general", "news", "finance")
 
 
 class TavilyError(Exception):
@@ -92,8 +94,13 @@ class TavilySearchProvider(SearchProvider):
 
     def __init__(self, api_key: str = "", search_depth: str = "",
                  timeout: float = None, opener=None, max_retries: int = 0,
-                 time_range: str = "") -> None:
+                 time_range: str = "", topic: str = "") -> None:
         self.api_key = api_key or search_config.get_tavily_key()
+        # Optional documented topic ("general" | "news" | "finance"). Empty =
+        # not sent, which keeps the job-discovery request body unchanged.
+        self.topic = (topic or "").strip().lower()
+        if self.topic not in TAVILY_TOPICS:
+            self.topic = ""
         self.search_depth = (search_depth or search_config.get_tavily_depth()).strip().lower()
         if self.search_depth not in search_config.TAVILY_DEPTHS:
             self.search_depth = search_config.DEFAULT_TAVILY_DEPTH
@@ -141,6 +148,8 @@ class TavilySearchProvider(SearchProvider):
             # Best-effort recency hint only; strict publication-date filtering
             # stays off so undated results are never silently dropped.
             payload["time_range"] = self.time_range
+        if self.topic:
+            payload["topic"] = self.topic
         body = json.dumps(payload).encode("utf-8")
         attempts = 1 + self.max_retries
         for attempt in range(1, attempts + 1):

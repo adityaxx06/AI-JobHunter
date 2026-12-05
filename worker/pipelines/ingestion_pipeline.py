@@ -80,6 +80,8 @@ class IngestionResult:
     unresolved_unknown: int = 0
     aggregator_converted: int = 0  # aggregator detail pages turned into jobs
     aggregator_skipped: int = 0  # aggregator non-detail pages left out
+    filtered_out: int = 0  # dropped by the optional job_filter hook (e.g. foreign-only)
+    jobs: list = field(default_factory=list)  # unique NormalizedJobs after the filter (not in summary)
     errors: list = field(default_factory=list)
     per_board: list = field(default_factory=list)
 
@@ -148,11 +150,15 @@ def run_ingestion(
     source_factory=None,
     max_boards: Optional[int] = None,
     board_job_limit: Optional[int] = None,
+    job_filter=None,
 ) -> IngestionResult:
     """Run search -> resolve -> ATS fetch -> normalize -> dedupe -> persist?.
 
     With any persistence gate closed this is a dry run: discovery, resolving,
     ATS fetching, and normalization still execute, but zero DB writes occur.
+    ``job_filter`` (optional) receives the unique NormalizedJobs and returns
+    the ones to keep — used by the daily run to drop foreign-only roles
+    before persistence. None keeps the original behavior.
     """
     outcome = IngestionResult(persist_requested=bool(persist_requested))
     factory = source_factory or default_source_factory
@@ -301,6 +307,12 @@ def run_ingestion(
     outcome.duplicates_in_run = deduped.duplicate_count
     if deduped.duplicate_count:
         outcome.errors.append(f"removed {deduped.duplicate_count} in-run duplicate(s)")
+    if job_filter is not None:
+        kept = list(job_filter(unique) or [])
+        outcome.filtered_out = len(unique) - len(kept)
+        unique = kept
+        outcome.unique_jobs = len(unique)
+    outcome.jobs = list(unique)
 
     # -- 5. persist or dry run (gates re-checked at the point of writing)
     allowed, details = _gates_allow(outcome.persist_requested)

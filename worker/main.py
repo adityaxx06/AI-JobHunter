@@ -320,8 +320,110 @@ def _run_discover(argv: list) -> None:
     _print_ingestion_summary(result)
 
 
+def _parse_daily_args(argv: list) -> dict:
+    """Parse --daily options (pure function, safe to unit test)."""
+    args = list(argv or [])
+    options = {"live": "--live" in args, "send_email": "--no-email" not in args,
+               "include_news": "--no-news" not in args, "preview": None}
+    for index, token in enumerate(args):
+        if token == "--preview" and index + 1 < len(args):
+            options["preview"] = args[index + 1]
+        elif token.startswith("--preview="):
+            options["preview"] = token.split("=", 1)[1]
+    return options
+
+
+def _print_daily_summary(result) -> None:
+    """Human-readable run report (counts, titles of sources, never secrets)."""
+    mode = "LIVE" if result.live else "DRY RUN"
+    print("")
+    print(f"## AI-JobHunter daily run ({mode})")
+    print("")
+    print("Sources:")
+    for stat in result.source_stats:
+        note = f" — {stat['notes'][0]}" if stat.get("notes") else ""
+        print(f"- {stat['name']}: {stat['status']}, {stat['found']} found{note}")
+    print("")
+    print(f"Found {result.discovered}, unique {result.unique}, "
+          f"dropped outside India {result.geo_dropped}, kept {result.kept}")
+    saved = result.persisted
+    if saved:
+        print(f"Saved: {saved.get('inserted', 0)} new, {saved.get('updated', 0)} updated, "
+              f"{saved.get('duplicates', 0)} already known")
+    else:
+        print(f"Saved: {result.persist_note}")
+    if result.tavily:
+        t = result.tavily
+        print(f"Tavily discovery: {t.get('queries_executed', 0)} queries, {t.get('unique_jobs', 0)} jobs "
+              f"({t.get('aggregator_converted', 0)} LinkedIn/Indeed/Internshala leads), "
+              f"{t.get('filtered_out', 0)} outside India — {result.tavily_note}")
+    else:
+        print(f"Tavily discovery: {result.tavily_note}")
+    intel = result.intelligence
+    if intel:
+        print(f"AI scoring: {intel.get('analyzed', 0)} scored, {intel.get('sent_to_ai', 0)} Gemini calls, "
+              f"{intel.get('would_analyze', 0)} would analyze — {result.intelligence_note}")
+    else:
+        print(f"AI scoring: {result.intelligence_note}")
+    news = result.news
+    if news:
+        blocked = f", {news['blocked']} from social media dropped" if news.get("blocked") else ""
+        ai = ""
+        if news.get("ai_analyzed"):
+            ai = f", AI checked {news['ai_analyzed']} (rejected {news.get('ai_rejected', 0)}"
+            ai += f", held {news['ai_held']} for later)" if news.get("ai_held") else ")"
+        print(f"Hiring news: {news.get('found', 0)} results{blocked}, {news.get('candidates', 0)} passed screening, "
+              f"{news.get('new', 0)} new{ai} — {result.news_note}")
+    else:
+        print(f"Hiring news: {result.news_note}")
+    print("")
+    print(f"Email content: {result.digest_jobs} job(s), {result.digest_news} news item(s)")
+    if result.skipped:
+        reasons = ", ".join(f"{k}: {v}" for k, v in sorted(result.skipped.items()))
+        print(f"Left out: {reasons}")
+    print(f"Email: {result.email_status}")
+    if result.preview_path:
+        print(f"Preview: {result.preview_path}")
+    for note in result.notes:
+        print(f"note: {note}")
+
+
+def _run_daily(argv: list) -> None:
+    from worker.pipelines.daily import DEFAULT_PREVIEW_PATH, run_daily
+
+    options = _parse_daily_args(argv)
+    result = run_daily(live=options["live"], send_email=options["send_email"],
+                       include_news=options["include_news"],
+                       preview_path=options["preview"] or DEFAULT_PREVIEW_PATH)
+    _print_daily_summary(result)
+
+
+def _run_test_email() -> None:
+    from worker.notifications.mailer import MailError, MailSettings, send_email
+
+    settings = MailSettings.from_env()
+    try:
+        send_email(settings, "AI-JobHunter test email",
+                   "If you can read this, AI-JobHunter can email you. Digests will arrive after each scheduled run.",
+                   "<p>If you can read this, <b>AI-JobHunter</b> can email you. "
+                   "Digests will arrive after each scheduled run.</p>")
+    except MailError as exc:
+        print(f"test email NOT sent: {exc}")
+        sys.exit(1)
+    print(f"test email sent to {len(settings.recipients)} recipient(s)")
+
+
 def main() -> None:
     """Log readiness, then run the safe mock discovery + search demos."""
+    if "--daily" in sys.argv or "--test-email" in sys.argv:
+        from worker.utils.env_file import load_env_file
+
+        load_env_file()
+        if "--test-email" in sys.argv:
+            _run_test_email()
+        else:
+            _run_daily(sys.argv[1:])
+        return
     if "--readiness" in sys.argv or "--check-search-provider" in sys.argv:
         from worker.search.readiness import format_readiness, get_readiness
 

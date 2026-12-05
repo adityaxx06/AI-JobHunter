@@ -226,6 +226,13 @@ def ensure_source_link(tx, job_id: str, norm: NormalizedJob) -> tuple:
     row = tx.fetchone()
     if row is not None:
         return dict(row), False
+    metadata = {"fingerprint": norm.fingerprint}
+    raw = original.raw_data if isinstance(original.raw_data, dict) else {}
+    via = raw.get("via")
+    if isinstance(via, str) and via.strip():
+        # Originating platform for aggregated sources (e.g. Google Jobs ->
+        # "LinkedIn"); shown in the email digest for attribution.
+        metadata["via"] = via.strip()[:100]
     tx.execute(
         """INSERT INTO public.job_sources
            (job_id, source_type, source_name, source_url, apply_url, source_job_id, metadata)
@@ -238,7 +245,7 @@ def ensure_source_link(tx, job_id: str, norm: NormalizedJob) -> tuple:
             original.source_url.strip() or None if isinstance(original.source_url, str) else None,
             original.apply_url.strip() or None if isinstance(original.apply_url, str) else None,
             external_id or None,
-            json.dumps({"fingerprint": norm.fingerprint}),
+            json.dumps(metadata),
         ),
     )
     return dict(tx.fetchone()), True

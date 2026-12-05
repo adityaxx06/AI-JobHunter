@@ -10,6 +10,7 @@ generate() then raises instead of calling.
 import json
 import os
 import socket
+import time
 import urllib.error
 import urllib.request
 
@@ -18,6 +19,15 @@ from .base import AIRequest, AIResponse, BaseAIProvider
 DEFAULT_MODEL = "gemini-2.5-flash"
 GENERATIVE_ENDPOINT = "https://generativelanguage.googleapis.com"
 MAX_RESPONSE_BYTES = 1 * 1024 * 1024
+#: Transient failures worth another attempt (free tier: per-minute limits, 503s).
+RETRYABLE_KINDS = ("rate_limited", "server", "network")
+
+
+def _env_number(key: str, default: float, low: float, high: float) -> float:
+    try:
+        return max(low, min(high, float(os.getenv(key, "") or default)))
+    except (TypeError, ValueError):
+        return default
 
 
 class GeminiError(Exception):
@@ -33,7 +43,8 @@ class GeminiProvider(BaseAIProvider):
 
     name = "gemini"
 
-    def __init__(self, api_key: str = "", model: str = "", timeout: float = 30.0) -> None:
+    def __init__(self, api_key: str = "", model: str = "", timeout: float = 30.0,
+                 retries: int = None, retry_wait: float = None, sleep=None) -> None:
         # Env-driven, no hardcoded secrets. Empty defaults = not configured.
         self.api_key = api_key or os.getenv("GEMINI_API_KEY", "")
         self.model = model or os.getenv("GEMINI_MODEL", "") or DEFAULT_MODEL
@@ -41,6 +52,10 @@ class GeminiProvider(BaseAIProvider):
             self.timeout = max(1.0, min(120.0, float(timeout)))
         except (TypeError, ValueError):
             self.timeout = 30.0
+        # Retries are opt-in (GEMINI_RETRIES, default 0 = previous behaviour).
+        self.retries = int(_env_number("GEMINI_RETRIES", 0, 0, 5)) if retries is None else max(0, min(5, int(retries)))
+        self.retry_wait = _env_number("GEMINI_RETRY_WAIT", 20.0, 1.0, 120.0) if retry_wait is None else float(retry_wait)
+        self._sleep = sleep or time.sleep
 
     def is_configured(self) -> bool:
         """True when an API key is present (no network check)."""
@@ -52,7 +67,23 @@ class GeminiProvider(BaseAIProvider):
             raise GeminiError("not_configured", "GEMINI_API_KEY is missing")
 
     def generate(self, request: AIRequest) -> AIResponse:
-        """POST the prompt and return the model's text (raises GeminiError)."""
+        """POST the prompt and return the model's text (raises GeminiError).
+
+        Transient failures (429 / 5xx / network) are retried ``self.retries``
+        times; a rate limit waits ``retry_wait`` seconds (growing per attempt)
+        so the per-minute window can reset.
+        """
+        attempt = 0
+        while True:
+            try:
+                return self._generate_once(request)
+            except GeminiError as exc:
+                if exc.kind not in RETRYABLE_KINDS or attempt >= self.retries:
+                    raise
+                attempt += 1
+                self._sleep(self.retry_wait * attempt if exc.kind == "rate_limited" else 3.0 * attempt)
+
+    def _generate_once(self, request: AIRequest) -> AIResponse:
         if not self.is_configured():
             raise GeminiError("not_configured", "GEMINI_API_KEY is missing")
         body = json.dumps({

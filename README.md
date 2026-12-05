@@ -2,7 +2,21 @@
 
 > Automatically discover relevant internships and entry-level jobs from legitimate sources, normalize and deduplicate them, evaluate match and trust scores, rank opportunities, and present the best opportunities with direct application links.
 
-**Status:** Phase 6.2 — Post-ingestion enrichment. Discovery (Greenhouse/Lever/Ashby/search), persistence, Gemini intelligence, ranking, FastAPI API, and the Next.js dashboard (dashboard, job explorer, job details, application tracker) are implemented. Tavily search → ATS resolver → connector ingestion runs via explicit `--discover` (dry run by default); enrichment runs via explicit `--enrich` (prefilter → Gemini → ranking). No auth; no auto-apply; no scheduling.
+**Status:** Phase 11 — Daily email digest. A morning + evening run (Windows Task Scheduler) finds new India/remote internships and fresher jobs — Google Jobs via SerpApi (LinkedIn, Naukri, Indeed, Internshala listings), Adzuna, Himalayas, Jobicy, Tavily search → ATS boards — drops foreign-only roles before saving, scores them with Gemini, collects hiring news (company drives, internship programs), and emails a remote-first digest. Each job/news item is emailed once. Dashboard, API, tracker unchanged. No auth; no auto-apply.
+
+## Quick start: the daily digest
+
+```powershell
+# keys go in .env: SERPAPI_API_KEY, ADZUNA_APP_ID/ADZUNA_APP_KEY, SMTP_USERNAME/SMTP_PASSWORD/EMAIL_TO
+python -m worker.main --test-email              # verify email
+python -m worker.main --daily                   # dry run: preview in automation/logs/digest-latest.html
+python -m worker.main --daily --live            # save + score + email
+.\automation\schedules\install_task.ps1         # schedule 08:00 + 19:00 on this laptop
+```
+
+Dashboard: `.\start_dashboard.ps1` opens the API (port 8001) and the website (port 3000) in two windows, then the browser at http://localhost:3000/dashboard. Close the two windows to stop.
+
+Apply `supabase/migrations/002_hiring_news.sql` once (Supabase SQL editor) so hiring news is remembered between runs. See [automation/README.md](automation/README.md) and [docs/sources.md](docs/sources.md).
 
 ## 1. Project overview
 
@@ -131,7 +145,9 @@ Completed through Phase 5.5F (final polish):
 - [x] FastAPI dashboard API: jobs, detail + intelligence, matches, rankings, applications CRUD, saved-jobs
 - [x] Next.js dashboard: overview, job explorer (`/jobs`), job details (`/jobs/[jobId]`), application tracker (`/applications`), shared save state
 
-Explicitly NOT active: automated real-world ingestion (opt-in worker modes only), auth, notifications.
+- [x] Phase 11 — daily digest: Google Jobs (SerpApi) + Adzuna connectors, pre-save India/remote filter, hiring news (Tavily news + Gemini), remote-first email digest (SMTP), sent-once tracking, Windows scheduling (`automation/`)
+
+Explicitly NOT active: auth, auto-apply, reading job-alert emails from Gmail (planned).
 
 ## 7. Phases
 
@@ -144,5 +160,7 @@ Explicitly NOT active: automated real-world ingestion (opt-in worker modes only)
 - Phase 5.3 — Ranking (done)
 - Phase 5.4 — FastAPI intelligence API (done)
 - Phase 5.5A–5.5F — Dashboard, cards, explorer, details, tracker, polish (done)
+- Phase 6–10 — Tavily discovery, ATS resolver, aggregator leads, remote boards (done)
+- Phase 11 — Daily email digest + hiring news + scheduling (done)
 
-Next: real job ingestion/discovery activation (separate stage).
+Next: remember discovered company job boards and re-check them daily; hiring news on the dashboard; optional Gmail job-alert parsing.

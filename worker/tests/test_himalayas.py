@@ -205,7 +205,7 @@ def test_job_mapping_uses_documented_fields():
     assert isinstance(job, DiscoveredJob)
     assert (job.title, job.company_name) == ("Backend Developer Intern", "Acme Corp")
     assert job.company_domain == ""
-    assert job.location == "India" and job.is_remote is False
+    assert job.location == "India" and job.is_remote is True  # remote-only board: restriction = where the hire lives
     assert job.source_type == SOURCE_TYPE == "job_board"
     assert job.source_name == SOURCE_NAME == "himalaya"
     assert job.apply_url == job.source_url == "https://himalayas.app/jobs/backend-developer-intern-h1"
@@ -219,7 +219,7 @@ def test_worldwide_means_remote_and_lists_join():
     job = parse_job(_item(locationRestrictions=[]))
     assert (job.location, job.is_remote) == ("Remote", True)
     mixed = parse_job(_item(locationRestrictions=["India", {"name": "Germany"}]))
-    assert mixed.location == "India, Germany" and mixed.is_remote is False
+    assert mixed.location == "India, Germany" and mixed.is_remote is True
 
 
 # --- 13. publication timestamp --------------------------------------------------------------

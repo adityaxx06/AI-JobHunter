@@ -43,8 +43,10 @@ def clear_sources() -> None:
 
 
 def _register_builtin_sources() -> None:
-    """Register mock + greenhouse + lever + ashby + himalaya + jobicy (all disabled-safe: no network unless configured)."""
+    """Register mock + ATS + remote boards + Google Jobs + Adzuna (all disabled-safe: no network unless configured)."""
+    from worker.sources.adzuna.source import AdzunaSource
     from worker.sources.ashby.source import AshbySource
+    from worker.sources.google_jobs.source import GoogleJobsSource
     from worker.sources.greenhouse.source import GreenhouseSource
     from worker.sources.himalayas.source import HimalayaSource
     from worker.sources.jobicy.source import JobicySource
@@ -57,6 +59,8 @@ def _register_builtin_sources() -> None:
     register_source(AshbySource())
     register_source(HimalayaSource())
     register_source(JobicySource())
+    register_source(GoogleJobsSource())
+    register_source(AdzunaSource())
 
 
 _register_builtin_sources()

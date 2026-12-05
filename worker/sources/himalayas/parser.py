@@ -96,8 +96,10 @@ def _location(item: dict) -> tuple:
                 names.append(name)
     if not names:
         return "Remote", True  # empty restrictions mean worldwide
-    text = ", ".join(names)
-    return text, "remote" in text.lower()
+    # Himalayas lists remote jobs only: restrictions name the countries the
+    # remote hire must live in, so the role is still remote ("India" =
+    # remote from India). The geography gate decides India eligibility.
+    return ", ".join(names), True
 
 
 def _experience(item: dict) -> str:

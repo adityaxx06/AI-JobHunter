@@ -30,3 +30,6 @@ supabase/.temp/
 # Misc
 *.tmp
 *.log
+
+# Daily-run logs + email previews (local only; may contain job data)
+automation/logs/

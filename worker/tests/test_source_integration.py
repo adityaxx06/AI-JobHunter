@@ -247,8 +247,8 @@ def test_relevance_filters_and_remote_rules():
     worldwide = _him_source({"jobs": [_him_job("w", locationRestrictions=[])]})
     assert worldwide.discover_jobs()[0].is_remote is True
     assert worldwide.discover_jobs()[0].location == "Remote"
-    onsite = _him_source({"jobs": [_him_job("o", locationRestrictions=[{"name": "Germany"}])]})
-    assert onsite.discover_jobs()[0].is_remote is False
+    restricted = _him_source({"jobs": [_him_job("o", locationRestrictions=[{"name": "Germany"}])]})
+    assert restricted.discover_jobs()[0].is_remote is True  # remote-only board: restriction = where the hire lives
 
 
 # --- health, errors, bounds -----------------------------------------------------------------------------------------------

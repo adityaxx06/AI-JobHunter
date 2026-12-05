@@ -33,7 +33,17 @@ ROLE_TERMS = (
     "ai engineer", "ai automation", "generative ai", "gen ai", "genai",
     "ai intern", "machine learning", "ai/ml", "ai engineer intern",
     "software intern", "developer intern", "engineering intern",
-    "sde intern", "sde-", "developer",
+    "sde intern", "sde-",
+    # Phase 11: real titles from the live feeds that the list above missed
+    # ("Full Stack Intern", "Django Trainee", "AI & Tech Internship", "ML Researcher").
+    "full stack", "full-stack", "fullstack", "frontend", "front-end", "front end",
+    "backend", "back-end", "mern", "django", "react", "node.js", "nodejs",
+    "python", "java", "javascript", "typescript", "flutter",
+    "android developer", "ios developer", "app developer", "mobile developer",
+    "ml engineer", "ml intern", "ml researcher", "llm", "nlp", "computer vision",
+    "deep learning", "artificial intelligence", "data scien",
+    "tech intern", "technology intern", "programmer",
+    "developer",
 )
 
 FRESHER_TERMS = (
