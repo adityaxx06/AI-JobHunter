@@ -4,6 +4,7 @@ import { API_BASE_URL, DEFAULT_PROFILE_ID } from "@/lib/config";
 import type {
   ApplicationCreatePayload,
   ApplicationItem,
+  ApplicationDeleteResponse,
   ApplicationListResponse,
   ApplicationUpdatePayload,
   HealthResponse,
@@ -440,6 +441,18 @@ export function updateApplication(
     `/api/applications/${profileId}/${jobId}`,
     {},
     jsonInit("PATCH", payload),
+  );
+}
+
+/** Take a job off the tracker (its notes go with it). 404 means it was already gone. */
+export function deleteApplication(
+  jobId: string,
+  profileId: string = DEFAULT_PROFILE_ID,
+): Promise<ApplicationDeleteResponse> {
+  return request<ApplicationDeleteResponse>(
+    `/api/applications/${profileId}/${jobId}`,
+    {},
+    { method: "DELETE" },
   );
 }
 

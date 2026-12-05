@@ -497,7 +497,7 @@ def test_saved_jobs_with_details_shape_and_query():
     sql = " ".join(captured["sql"].split())
     assert "WHERE s.profile_id = %s" in sql and "ORDER BY s.created_at DESC" in sql
     assert "m.profile_id = s.profile_id" in sql
-    assert not re.search(r"(INSERT|UPDATE|DELETE)", sql, re.IGNORECASE)
+    assert not re.search(r"\b(INSERT|UPDATE|DELETE)\b", sql, re.IGNORECASE)
 
 
 def test_saved_jobs_with_details_empty_bad_params_and_unavailable():
@@ -1045,3 +1045,76 @@ def test_insights_rejects_bad_params_and_maps_db_errors():
     with mock.patch.object(repo.db, "fetch_one", side_effect=RuntimeError("FATAL: password failure")):
         response = client.get(f"/api/insights/{PID}")
     assert response.status_code == 503 and "password" not in response.text.lower()
+
+
+# --- tracker: delete + next-step date (migration 003) ------------------------------------
+
+
+def test_delete_application_found_missing_and_unavailable():
+    from app.db.repositories import applications as repo
+
+    with mock.patch.object(repo.db, "execute", return_value={"id": JOB1}) as executed:
+        response = _client().delete(f"/api/applications/{PID}/{JOB1}")
+    assert response.status_code == 200 and response.json()["deleted"] is True
+    sql, params = executed.call_args.args
+    assert sql.strip().startswith("DELETE FROM public.applications") and params == (PID, JOB1)
+    with mock.patch.object(repo.db, "execute", return_value=None):
+        assert _client().delete(f"/api/applications/{PID}/{JOB1}").status_code == 404
+    with mock.patch.object(repo.db, "execute", side_effect=RuntimeError("down")):
+        assert _client().delete(f"/api/applications/{PID}/{JOB1}").status_code == 503
+    assert _client().delete(f"/api/applications/{PID}/not-a-uuid").status_code == 422
+
+
+def test_next_step_support_is_detected_cached_and_never_raises():
+    from app.db.repositories import applications as repo
+
+    with mock.patch.object(repo.db, "fetch_one", return_value=None) as probe:
+        assert repo.supports_next_step() is False
+        assert repo.supports_next_step() is False
+    assert probe.call_count == 1  # a "no" is re-checked only after a minute
+    repo._NEXT_STEP["checked_at"] -= 61
+    with mock.patch.object(repo.db, "fetch_one", return_value={"ok": 1}):
+        assert repo.supports_next_step() is True
+    with mock.patch.object(repo.db, "fetch_one", side_effect=AssertionError("not asked again")):
+        assert repo.supports_next_step() is True  # a "yes" is kept
+    repo._NEXT_STEP.update(supported=False, checked_at=None)
+    with mock.patch.object(repo.db, "fetch_one", side_effect=RuntimeError("down")):
+        assert repo.supports_next_step() is False
+
+
+def test_list_reports_next_step_support_and_dates():
+    from app.db.repositories import applications as repo
+
+    row = {"id": JOB1, "profile_id": PID, "job_id": JOB1, "title": "Java Developer Intern",
+           "status": "interview", "next_step_at": datetime(2026, 12, 10, 9, 30, tzinfo=timezone.utc)}
+    with mock.patch.object(repo, "supports_next_step", return_value=True), mock.patch.object(
+        repo.db, "fetch_all", return_value=[row]
+    ) as listed, mock.patch.object(repo.db, "fetch_one", return_value={"total": 1}):
+        body = _client().get(f"/api/applications/{PID}").json()
+    assert body["supports_next_step"] is True
+    assert body["items"][0]["next_step_at"].startswith("2026-12-10T09:30")
+    assert "a.next_step_at" in listed.call_args.args[0]
+    with mock.patch.object(repo, "supports_next_step", return_value=False), mock.patch.object(
+        repo.db, "fetch_all", return_value=[]
+    ) as listed, mock.patch.object(repo.db, "fetch_one", return_value={"total": 0}):
+        body = _client().get(f"/api/applications/{PID}").json()
+    assert body["supports_next_step"] is False and "next_step_at" not in listed.call_args.args[0]
+
+
+def test_patch_next_step_set_clear_and_without_migration():
+    from app.db.repositories import applications as repo
+    from app.db.repositories import jobs as jobs_repo
+
+    client = _client()
+    with mock.patch.object(repo, "supports_next_step", return_value=True), mock.patch.object(
+        repo.db, "execute", return_value=_app_row(status="interview")
+    ) as executed, mock.patch.object(jobs_repo, "get_job", return_value=_job_row()):
+        assert client.patch(f"/api/applications/{PID}/{JOB1}",
+                            json={"next_step_at": "2026-12-10T15:00:00+05:30"}).status_code == 200
+        sql, params = executed.call_args.args
+        assert "next_step_at = %s" in sql and params[0] == datetime(2026, 12, 10, 9, 30, tzinfo=timezone.utc)
+        assert client.patch(f"/api/applications/{PID}/{JOB1}", json={"next_step_at": None}).status_code == 200
+        assert executed.call_args.args[1][0] is None  # null clears the date
+    with mock.patch.object(repo, "supports_next_step", return_value=False):
+        response = client.patch(f"/api/applications/{PID}/{JOB1}", json={"next_step_at": "2026-12-10T15:00:00Z"})
+    assert response.status_code == 409 and "003_application_next_step" in response.json()["detail"]

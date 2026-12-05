@@ -76,8 +76,18 @@ the original site.
   strong.
 - Includes hiring news: company fresher drives and internship programs,
   summarised by Gemini.
+- Set a minimum stipend on your profile and jobs whose listed pay is below
+  it are left out. Jobs with no pay listed stay in, marked "Pay not listed".
+  Pay is read from the listing, for example Google Jobs' salary line or
+  "Stipend: ₹15,000/month" in the description.
+- Reminders from your application tracker: interviews and tests in the next
+  3 days (worth an email on their own), and in the morning email,
+  applications with no update for a week.
 - Each job and news item is emailed once. Every run also saves an HTML
   preview of the email.
+- If the database or internet is down when a run starts (for example, right
+  after the laptop wakes), it waits about 5 minutes, then stops before
+  searching and reports the run as failed.
 
 ### Dashboard
 
@@ -87,7 +97,7 @@ the original site.
 | **Jobs** | Every job found, with search, sort and filters (work mode, match %, AI verdict, role, location, trust, job type) |
 | **Job details** | Match gauge, trust score, why it matches, skills to strengthen, the full description, and Apply / Save / Track buttons |
 | **Saved** | Bookmarked jobs, with "Mark applied" |
-| **Applications** | A board with Saved, Applied, Assessment, Interview, Offer and Closed columns, plus notes |
+| **Applications** | A board with Saved, Applied, Assessment, Interview, Offer and Closed columns, plus notes, the date of the next step, a "Follow up" tag after a quiet week and removal |
 | **News** | Hiring news, filterable by type, company and date |
 | **Profile** | Skills, target roles, locations and job preferences |
 
@@ -135,8 +145,8 @@ phone.
 5. **News.** Tavily searches for hiring announcements; Gemini screens and
    summarises them.
 6. **Email.** Remote roles need a match of at least 60 and India on-site roles
-   at least 70. Postings older than 7 days, "Avoid" verdicts and low-trust
-   jobs are left out.
+   at least 70. Postings older than 7 days, "Avoid" verdicts, low-trust jobs
+   and jobs paying below your minimum stipend are left out.
 
 Each step is isolated, so one failing source never stops the rest of the
 run. A run without the live switch is a dry run: it searches and writes the
@@ -208,7 +218,9 @@ In the Supabase SQL editor, run these files in order:
 
 1. `supabase/migrations/001_initial_schema.sql`: tables, indexes and row-level security
 2. `supabase/migrations/002_hiring_news.sql`: hiring news table
-3. `supabase/seed.sql`: a sample fresher profile that the dashboard uses
+3. `supabase/migrations/003_application_next_step.sql`: the date of an
+   application's next step (interview, test or call)
+4. `supabase/seed.sql`: a sample fresher profile that the dashboard uses
 
 Then copy the database connection string into `.env` as `DATABASE_URL`.
 
@@ -292,6 +304,7 @@ Every feature is off by default. Turn on what you need:
 | `NOTIFY_ONSITE_MIN_SCORE` | 70 | Minimum match for India on-site roles |
 | `NOTIFY_MAX_JOBS` | 20 | Most jobs in one email |
 | `NOTIFY_MAX_ONSITE` | 8 | Most on-site jobs in one email |
+| `NOTIFY_FOLLOW_UP_DAYS` | 7 | Days at "Applied" with no update before a follow-up reminder (0 turns it off) |
 | `LATEST_MAX_AGE_DAYS` | 7 | Oldest posting age to include |
 | `NEWS_MAX_ITEMS` | 8 | Most news items per run |
 | `AI_MAX_JOBS_PER_RUN` | 20 | Most jobs scored by Gemini per run |

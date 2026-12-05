@@ -57,3 +57,49 @@ def record_job_alerts(profile_id: str, jobs: list, channel: str = "email") -> in
             )
             written += 1
     return written
+
+
+# -- tracker reminders (read-only) ---------------------------------------------------
+
+def has_next_step_column() -> bool:
+    """True once migration 003 added applications.next_step_at."""
+    row = db.fetch_one(
+        """SELECT 1 AS ok FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'applications'
+             AND column_name = 'next_step_at'""")
+    return bool(row)
+
+
+def load_follow_ups(profile_id: str, min_days: int = 7, limit: int = 5) -> list:
+    """Applications still at 'applied' with no change for ``min_days`` days, oldest first."""
+    rows = db.fetch_all(
+        """SELECT a.job_id, j.title, c.name AS company_name, j.apply_url,
+                  COALESCE(a.applied_at, a.created_at) AS applied_at
+           FROM public.applications a
+           JOIN public.jobs j ON j.id = a.job_id
+           LEFT JOIN public.companies c ON c.id = j.company_id
+           WHERE a.profile_id = %s AND a.status = 'applied'
+             AND COALESCE(a.applied_at, a.created_at) <= NOW() - make_interval(days => %s)
+             AND a.updated_at <= NOW() - make_interval(days => %s)
+           ORDER BY COALESCE(a.applied_at, a.created_at) ASC
+           LIMIT %s""",
+        (profile_id, int(min_days), int(min_days), int(limit)),
+    )
+    return [dict(row) for row in rows or []]
+
+
+def load_upcoming_steps(profile_id: str, within_days: int = 3, limit: int = 5) -> list:
+    """Interviews / tests scheduled from now to ``within_days`` ahead (needs migration 003)."""
+    rows = db.fetch_all(
+        """SELECT a.job_id, j.title, c.name AS company_name, a.status, a.next_step_at
+           FROM public.applications a
+           JOIN public.jobs j ON j.id = a.job_id
+           LEFT JOIN public.companies c ON c.id = j.company_id
+           WHERE a.profile_id = %s
+             AND a.next_step_at >= NOW()
+             AND a.next_step_at < NOW() + make_interval(days => %s)
+           ORDER BY a.next_step_at ASC
+           LIMIT %s""",
+        (profile_id, int(within_days), int(limit)),
+    )
+    return [dict(row) for row in rows or []]

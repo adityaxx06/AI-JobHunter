@@ -16,6 +16,8 @@ node_modules/
 out/
 dist/
 *.local
+*.tsbuildinfo
+.next-verify/
 
 # OS / editors
 .DS_Store

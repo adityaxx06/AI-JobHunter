@@ -381,6 +381,8 @@ def _print_daily_summary(result) -> None:
         print(f"Hiring news: {result.news_note}")
     print("")
     print(f"Email content: {result.digest_jobs} job(s), {result.digest_news} news item(s)")
+    if getattr(result, "digest_upcoming", 0) or getattr(result, "digest_follow_ups", 0):
+        print(f"Tracker reminders: {result.digest_upcoming} coming up, {result.digest_follow_ups} to follow up")
     if result.skipped:
         reasons = ", ".join(f"{k}: {v}" for k, v in sorted(result.skipped.items()))
         print(f"Left out: {reasons}")

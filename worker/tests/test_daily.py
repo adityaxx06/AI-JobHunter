@@ -367,6 +367,8 @@ class FakeDeps(daily.DailyDeps):
         self.waits = []
         self.sleep = self.waits.append
         self.sources_called = 0
+        self.reminders = {}
+        self.reminders_asked = 0
 
     def sources(self):
         self.sources_called += 1
@@ -411,6 +413,12 @@ class FakeDeps(daily.DailyDeps):
     def record_alerts(self, profile_id, jobs):
         self.alerts.extend(j.job_id for j in jobs)
         return len(jobs)
+
+    def load_reminders(self, profile_id):
+        self.reminders_asked += 1
+        if isinstance(self.reminders, Exception):
+            raise self.reminders
+        return self.reminders
 
     def news_provider(self):
         return SimpleNamespace(search=lambda q, max_results=10: [

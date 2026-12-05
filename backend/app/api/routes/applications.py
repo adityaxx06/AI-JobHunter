@@ -15,6 +15,7 @@ from app.db.repositories import applications as repo
 from app.db.repositories import jobs as jobs_repo
 from app.schemas.jobs import (
     ApplicationCreate,
+    ApplicationDeleteResponse,
     ApplicationListItem,
     ApplicationListResponse,
     ApplicationUpdate,
@@ -34,6 +35,7 @@ def _to_item(row: dict) -> ApplicationListItem:
         employment_type=row.get("employment_type"), status=row.get("status"),
         applied_at=row.get("applied_at"), notes=row.get("notes"),
         apply_url=row.get("apply_url"), updated_at=row.get("updated_at"),
+        next_step_at=row.get("next_step_at"),
     )
 
 
@@ -49,7 +51,8 @@ def list_applications(profile_id: UUID, limit: int = Query(20, ge=1, le=100),
     except Exception as exc:
         raise db_unavailable(exc)
     items = [_to_item(row) for row in rows]
-    return ApplicationListResponse(profile_id=profile_id, items=items, limit=limit, offset=offset, count=total)
+    return ApplicationListResponse(profile_id=profile_id, items=items, limit=limit, offset=offset, count=total,
+                                   supports_next_step=repo.supports_next_step())
 
 
 @router.get("/applications/{profile_id}/{job_id}", response_model=ApplicationListItem)
@@ -126,15 +129,32 @@ def _created(profile_id: UUID, job_id: UUID, row: dict):
 @router.patch("/applications/{profile_id}/{job_id}", response_model=ApplicationListItem)
 def update_application(profile_id: UUID, job_id: UUID,
                        payload: ApplicationUpdate) -> ApplicationListItem:
-    """Change status and/or notes (404 when not tracked; applied_at set once)."""
+    """Change status, notes and/or next-step date (404 when not tracked; applied_at set once)."""
+    provided = payload.model_fields_set
     try:
         row = repo.update_application(
             str(profile_id), str(job_id),
             status=payload.status,
-            notes=payload.notes if "notes" in payload.model_fields_set else repo.UNCHANGED,
+            notes=payload.notes if "notes" in provided else repo.UNCHANGED,
+            next_step_at=payload.next_step_at if "next_step_at" in provided else repo.UNCHANGED,
         )
+    except repo.NextStepUnsupported:
+        raise HTTPException(status_code=409, detail="next-step dates need database migration "
+                                                    "003_application_next_step.sql")
     except Exception as exc:
         raise db_unavailable(exc)
     if row is None:
         raise HTTPException(status_code=404, detail="application not found")
     return _enriched(profile_id, job_id, row)
+
+
+@router.delete("/applications/{profile_id}/{job_id}", response_model=ApplicationDeleteResponse)
+def delete_application(profile_id: UUID, job_id: UUID) -> ApplicationDeleteResponse:
+    """Remove a job from the tracker (404 when it was not tracked). The job stays saved if it was."""
+    try:
+        deleted = repo.delete_application(str(profile_id), str(job_id))
+    except Exception as exc:
+        raise db_unavailable(exc)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="application not found")
+    return ApplicationDeleteResponse(profile_id=profile_id, job_id=job_id, deleted=True)

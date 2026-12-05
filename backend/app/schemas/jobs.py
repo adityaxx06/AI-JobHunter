@@ -151,6 +151,7 @@ class ApplicationListItem(BaseModel):
     notes: Optional[str] = None
     apply_url: Optional[str] = None
     updated_at: Optional[datetime] = None
+    next_step_at: Optional[datetime] = None
 
 
 class ApplicationListResponse(BaseModel):
@@ -161,6 +162,16 @@ class ApplicationListResponse(BaseModel):
     limit: int = 20
     offset: int = 0
     count: int = 0
+    #: False until migration 003 adds applications.next_step_at (the UI hides the date field).
+    supports_next_step: bool = False
+
+
+class ApplicationDeleteResponse(BaseModel):
+    """Result of removing a job from the tracker."""
+
+    profile_id: UUID
+    job_id: UUID
+    deleted: bool
 
 
 class SavedJobIdsResponse(BaseModel):
@@ -208,9 +219,12 @@ class ApplicationUpdate(BaseModel):
 
     status: Optional[ApplicationStatus] = None
     notes: Optional[str] = Field(None, max_length=5000)
+    #: Interview / test / call date; null clears it. Needs migration 003.
+    next_step_at: Optional[datetime] = None
 
     @model_validator(mode="after")
     def _require_a_change(self):
-        if self.status is None and self.notes is None and "notes" not in self.model_fields_set:
-            raise ValueError("provide status and/or notes")
+        provided = self.model_fields_set
+        if self.status is None and "notes" not in provided and "next_step_at" not in provided:
+            raise ValueError("provide status, notes and/or next_step_at")
         return self

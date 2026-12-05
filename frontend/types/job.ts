@@ -117,6 +117,8 @@ export interface ApplicationItem {
   notes: string | null;
   apply_url: string | null;
   updated_at: string | null;
+  /** When the next interview, test or call is (needs database migration 003). */
+  next_step_at?: string | null;
 }
 
 export interface ApplicationListResponse {
@@ -125,6 +127,14 @@ export interface ApplicationListResponse {
   limit: number;
   offset: number;
   count: number;
+  /** False until migration 003 adds next-step dates; the date field stays hidden. */
+  supports_next_step?: boolean;
+}
+
+export interface ApplicationDeleteResponse {
+  profile_id: string;
+  job_id: string;
+  deleted: boolean;
 }
 
 export interface ApplicationCreatePayload {
@@ -136,6 +146,8 @@ export interface ApplicationCreatePayload {
 export interface ApplicationUpdatePayload {
   status?: string;
   notes?: string | null;
+  /** ISO time; null clears it. Leave the key out to keep the current value. */
+  next_step_at?: string | null;
 }
 
 export interface HealthResponse {

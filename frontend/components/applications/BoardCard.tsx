@@ -1,14 +1,22 @@
 "use client";
 
-// One application on the board: company, role (links to the job), when it
-// was applied, a notes preview, a "Move to" menu and a button for notes.
+// One application on the board: company, role (links to the job), the next
+// step's date, a "Follow up" tag after a quiet week at Applied, when it was
+// applied, a notes preview, a "Move to" menu and a button for notes.
 // The menu is a native select, so it works with the keyboard and screen
 // readers without extra code. Missing job data degrades gracefully.
 import Link from "next/link";
 import { StatusBadge } from "@/components/applications/StatusBadge";
-import { ChevronDownIcon, PencilIcon } from "@/components/ui/icons";
+import { CalendarIcon, ChevronDownIcon, ClockIcon, PencilIcon } from "@/components/ui/icons";
 import { CompanyAvatar } from "@/components/ui/motion";
-import { APPLICATION_STATUSES, statusLabel } from "@/lib/applicationStatus";
+import {
+  APPLICATION_STATUSES,
+  FOLLOW_UP_AFTER_DAYS,
+  needsFollowUp,
+  nextStepIsSoon,
+  nextStepLabel,
+  statusLabel,
+} from "@/lib/applicationStatus";
 import { formatRelativeDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ApplicationItem } from "@/types/job";
@@ -30,6 +38,9 @@ export function BoardCard({
   const title = application.title ?? "Untitled role";
   const applied = formatRelativeDate(application.applied_at, "Applied");
   const notes = application.notes?.trim();
+  const step = nextStepLabel(application.next_step_at);
+  const stepSoon = nextStepIsSoon(application.next_step_at);
+  const followUp = needsFollowUp(application);
 
   return (
     <article className={cn("card p-3.5 transition-opacity", moving && "opacity-60")} aria-busy={moving}>
@@ -47,6 +58,31 @@ export function BoardCard({
       </div>
 
       {showStatus ? <StatusBadge status={application.status} className="mt-2.5" /> : null}
+      {step || followUp ? (
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {step ? (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
+                stepSoon ? "bg-accent/[0.14] text-accent-soft" : "bg-ink-850 text-fog",
+              )}
+            >
+              <CalendarIcon size={12} />
+              <span className="sr-only">Next step:</span>
+              {step}
+            </span>
+          ) : null}
+          {followUp ? (
+            <span
+              className="inline-flex items-center gap-1 rounded-md border border-caution/40 px-1.5 py-0.5 text-[11px] font-medium text-caution"
+              title={`No update for ${FOLLOW_UP_AFTER_DAYS}+ days. A short, polite follow-up email can help.`}
+            >
+              <ClockIcon size={12} />
+              Follow up
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {notes ? <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-fog">{notes}</p> : null}
 
       <div className="mt-3 flex items-center gap-1.5">

@@ -3,7 +3,8 @@
 // /applications — the application board. Four summary tiles, then one column
 // per stage (Saved → Applied → Assessment → Interview → Offer → Closed).
 // Each card has a "Move to" menu (optimistic; reverts with a message if the
-// API refuses) and opens a dialog for notes. One list fetch (limit 100);
+// API refuses) and opens a dialog for notes, the next step's date and
+// "Remove from tracker". One list fetch (limit 100);
 // grouping happens in the browser. On narrow screens the columns stack.
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +17,7 @@ import { ApplicationsIcon, RefreshIcon } from "@/components/ui/icons";
 import { CountUp } from "@/components/ui/motion";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import { getApplications, updateApplication } from "@/lib/api";
+import { ApiError, deleteApplication, getApplications, updateApplication } from "@/lib/api";
 import { BOARD_COLUMNS, groupByColumn, statusLabel } from "@/lib/applicationStatus";
 import { DEFAULT_PROFILE_ID } from "@/lib/config";
 import type { ApplicationItem } from "@/types/job";
@@ -33,6 +34,8 @@ export default function ApplicationsPage() {
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [supportsNextStep, setSupportsNextStep] = useState(false);
   const { setJobStatus } = useApplicationStatus();
   const { toast } = useToast();
   const requestId = useRef(0);
@@ -44,6 +47,7 @@ export default function ApplicationsPage() {
       .then((response) => {
         if (current !== requestId.current) return;
         setItems(response.items);
+        setSupportsNextStep(Boolean(response.supports_next_step));
         setStatus("ready");
       })
       .catch(() => {
@@ -92,8 +96,8 @@ export default function ApplicationsPage() {
   );
 
   const handleSave = useCallback(
-    (input: { status: string; notes: string | null }) => {
-      if (!selected || saving) return;
+    (input: { status: string; notes: string | null; next_step_at?: string | null }) => {
+      if (!selected || saving || removing) return;
       setSaving(true);
       setJustSaved(false);
       setModalError(null);
@@ -110,8 +114,29 @@ export default function ApplicationsPage() {
           setSaving(false);
         });
     },
-    [selected, saving, setJobStatus],
+    [selected, saving, removing, setJobStatus],
   );
+
+  const handleRemove = useCallback(() => {
+    if (!selected || saving || removing) return;
+    const target = selected;
+    setRemoving(true);
+    setModalError(null);
+    const removed = () => {
+      setItems((previous) => previous.filter((item) => item.id !== target.id));
+      setJobStatus(target.job_id, null);
+      setSelectedId(null);
+      toast({ title: "Removed from your tracker", tone: "success" });
+    };
+    deleteApplication(target.job_id, DEFAULT_PROFILE_ID)
+      .then(removed)
+      .catch((error) => {
+        // 404: it was already gone (another tab, say), so the board just catches up.
+        if (error instanceof ApiError && error.status === 404) removed();
+        else setModalError("Couldn't remove this application. Try again.");
+      })
+      .finally(() => setRemoving(false));
+  }, [selected, saving, removing, setJobStatus, toast]);
 
   return (
     <AppShell title="Applications">
@@ -209,8 +234,11 @@ export default function ApplicationsPage() {
           saving={saving}
           saveState={justSaved && !saving ? "saved" : "idle"}
           error={modalError}
+          supportsNextStep={supportsNextStep}
+          removing={removing}
+          onRemove={handleRemove}
           onClose={() => {
-            if (!saving) {
+            if (!saving && !removing) {
               setSelectedId(null);
               setModalError(null);
               setJustSaved(false);

@@ -45,6 +45,13 @@ def _flag(name: str) -> bool:
     return str(os.environ.get(name, "")).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _int_env(name: str, default: int, low: int, high: int) -> int:
+    try:
+        return max(low, min(high, int(str(os.environ.get(name, default)).strip())))
+    except ValueError:
+        return default
+
+
 @dataclass
 class DailyResult:
     live: bool = False
@@ -64,6 +71,8 @@ class DailyResult:
     news_note: str = ""
     digest_jobs: int = 0
     digest_news: int = 0
+    digest_follow_ups: int = 0
+    digest_upcoming: int = 0
     skipped: dict = field(default_factory=dict)
     email_status: str = ""
     preview_path: str = ""
@@ -149,6 +158,16 @@ class DailyDeps:
         from worker.db import notification_repository
 
         return notification_repository.load_digest_candidates(profile_id, lookback_days)
+
+    def load_reminders(self, profile_id: str) -> dict:
+        """Follow-ups and upcoming interviews from the tracker (read-only)."""
+        from worker.db import notification_repository as repo
+
+        days = _int_env("NOTIFY_FOLLOW_UP_DAYS", 7, 0, 60)
+        reminders = {"follow_ups": repo.load_follow_ups(profile_id, days) if days else [], "upcoming": []}
+        if repo.has_next_step_column():
+            reminders["upcoming"] = repo.load_upcoming_steps(profile_id)
+        return reminders
 
     def record_alerts(self, profile_id: str, jobs: list) -> int:
         from worker.db import notification_repository
@@ -412,9 +431,18 @@ def run_daily(live: bool = False, send_email: bool = True, include_news: bool = 
     else:
         result.news_note = "skipped (--no-news)"
 
+    reminders = {}
+    if db_ok and profile_id:
+        try:
+            reminders = deps.load_reminders(profile_id) or {}
+        except Exception as exc:
+            result.notes.append(f"tracker reminders skipped: {type(exc).__name__}")
+
     digest = build_digest(selection, news_items, now=now,
-                          dashboard_url=os.environ.get("DASHBOARD_URL", "http://localhost:3000/jobs"))
+                          dashboard_url=os.environ.get("DASHBOARD_URL", "http://localhost:3000/jobs"),
+                          follow_ups=reminders.get("follow_ups"), upcoming=reminders.get("upcoming"))
     result.digest_jobs, result.digest_news = digest.job_count, digest.news_count
+    result.digest_follow_ups, result.digest_upcoming = digest.follow_up_count, digest.upcoming_count
     result.preview_path = _write_preview(preview_path, digest.html) if preview_path else ""
 
     # -- email
