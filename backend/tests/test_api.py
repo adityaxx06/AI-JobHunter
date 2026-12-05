@@ -8,6 +8,7 @@ error mapping, and the zero-Gemini architectural guarantee.
 import os
 import sys
 from datetime import datetime, timezone
+import re
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -451,6 +452,70 @@ def test_save_and_unsave_flow():
         assert _client().delete(f"/api/saved-jobs/{PID}/{JOB1}").status_code == 404
 
 
+def _saved_job_row(job_id, **extra):
+    row = {
+        "id": job_id, "title": "Backend Intern", "location": "Pune", "is_remote": True,
+        "employment_type": "INTERNSHIP", "apply_url": "https://example.com/apply",
+        "posted_at": None, "created_at": None, "updated_at": None,
+        "salary_min": None, "salary_max": None, "salary_currency": None,
+        "company_name": "Acme", "match_score": 81, "trust_score": 77,
+        "recommendation": "APPLY", "strengths": ["Python", " "], "missing_skills": ["Docker"],
+        "reason": "Good fit", "source_type": "serpapi",
+        "saved_at": "2026-12-04T10:00:00+00:00", "total_count": 2,
+    }
+    row.update(extra)
+    return row
+
+
+def test_saved_jobs_with_details_shape_and_query():
+    from app.db.repositories import saved as repo
+
+    captured = {}
+
+    def _capture(sql, params=()):
+        captured["sql"], captured["params"] = sql, params
+        return [
+            _saved_job_row(JOB1),
+            # Not scored yet: the LEFT JOIN gives NULL intelligence columns.
+            _saved_job_row(JOB2, match_score=None, trust_score=None, recommendation=None,
+                           strengths=None, missing_skills=None, reason=None, company_name=None),
+        ]
+
+    with mock.patch.object(repo.db, "fetch_all", side_effect=_capture):
+        response = _client().get(f"/api/saved-jobs/{PID}/jobs?limit=50")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["profile_id"] == PID and body["count"] == 2
+    first, second = body["items"]
+    assert first["id"] == JOB1 and first["company"] == "Acme" and first["source"] == "serpapi"
+    assert first["match_score"] == 81 and first["recommendation"] == "APPLY"
+    assert first["strengths"] == ["Python"] and first["missing_skills"] == ["Docker"]
+    assert first["saved_at"].startswith("2026-12-04")
+    assert second["match_score"] is None and second["strengths"] == [] and second["company"] is None
+    # Parameterised, scoped to the profile, newest save first, read-only.
+    assert captured["params"] == (PID, 50)
+    sql = " ".join(captured["sql"].split())
+    assert "WHERE s.profile_id = %s" in sql and "ORDER BY s.created_at DESC" in sql
+    assert "m.profile_id = s.profile_id" in sql
+    assert not re.search(r"(INSERT|UPDATE|DELETE)", sql, re.IGNORECASE)
+
+
+def test_saved_jobs_with_details_empty_bad_params_and_unavailable():
+    from app.db.repositories import saved as repo
+
+    client = _client()
+    with mock.patch.object(repo.db, "fetch_all", return_value=[]):
+        body = client.get(f"/api/saved-jobs/{PID}/jobs").json()
+    assert body == {"profile_id": PID, "items": [], "count": 0}
+    assert client.get("/api/saved-jobs/not-a-uuid/jobs").status_code == 422
+    assert client.get(f"/api/saved-jobs/{PID}/jobs?limit=0").status_code == 422
+    assert client.get(f"/api/saved-jobs/{PID}/jobs?limit=500").status_code == 422
+    with mock.patch.object(repo, "list_saved_jobs", side_effect=RuntimeError("FATAL: password failure")):
+        response = client.get(f"/api/saved-jobs/{PID}/jobs")
+    assert response.status_code == 503
+    assert "password" not in response.text.lower()
+
+
 def test_saved_invalid_ids_and_unavailable():
     from app.db.repositories import saved as repo
 
@@ -836,3 +901,147 @@ def test_location_crud_remote_and_conflicts():
         assert client.delete(f"/api/profiles/{PID}/locations/cccccccc-cccc-cccc-cccc-cccccccccccc").status_code == 404
     with mock.patch.object(repo, "get_profile", side_effect=RuntimeError("down")):
         assert client.post(f"/api/profiles/{PID}/locations", json={"location_name": "X"}).status_code == 503
+
+
+# --- hiring news (Phase 12) --------------------------------------------------------
+
+NEWS1 = "44444444-4444-4444-4444-444444444444"
+
+
+def _news_row(**overrides):
+    row = {
+        "id": NEWS1, "url": "https://news.example/tcs", "title": "TCS opens 2027 internship applications",
+        "source_domain": "news.example", "snippet": "Applications open.", "company_name": "TCS",
+        "opportunity_type": "internship", "summary": "TCS opened internships for 2027 graduates.",
+        "details": {"roles": ["SDE Intern", ""], "eligibility": "2027 batch", "deadline": "", "location_scope": "India"},
+        "published_at": _now(), "first_seen_at": _now(), "total_count": 7,
+    }
+    row.update(overrides)
+    return row
+
+
+def test_news_list_shape_facets_and_details():
+    from app.db.repositories import news as repo
+
+    calls = []
+
+    def fake_fetch_all(sql, params=()):
+        calls.append((sql, params))
+        if "COUNT(*) OVER" in sql:
+            return [_news_row(), _news_row(id="55555555-5555-5555-5555-555555555555", summary="",
+                                           company_name="", opportunity_type="", details="{}")]
+        if "company_name AS name" in sql:
+            return [{"name": "TCS", "count": 3}]
+        return [{"name": "internship", "count": 4}]
+
+    with mock.patch.object(repo.db, "fetch_all", side_effect=fake_fetch_all):
+        body = _client().get("/api/news?search=50%25_off&company=TCS&type=internship&days=7&limit=5").json()
+    assert body["count"] == 7 and body["limit"] == 5
+    first, second = body["items"]
+    assert first["company"] == "TCS" and first["roles"] == ["SDE Intern"] and first["deadline"] is None
+    assert first["eligibility"] == "2027 batch" and first["ai_checked"] is True
+    assert second["ai_checked"] is False and second["company"] is None and second["roles"] == []
+    assert body["facets"] == {"companies": [{"name": "TCS", "count": 3}],
+                              "types": [{"name": "internship", "count": 4}]}
+    sql, params = calls[0]
+    assert "%s" in sql and r"50\%\_off" in params[1]  # LIKE wildcards escaped, value parameterized
+    assert params[0] == 7 and "TCS" in params and "internship" in params and params[-2:] == (5, 0)
+
+
+def test_news_untyped_stories_count_as_other():
+    from app.db.repositories import news as repo
+
+    calls = []
+
+    def fake_fetch_all(sql, params=()):
+        calls.append((sql, params))
+        return []
+
+    with mock.patch.object(repo.db, "fetch_all", side_effect=fake_fetch_all):
+        assert _client().get("/api/news?type=other").status_code == 200
+    list_sql, list_params = calls[0]
+    assert "COALESCE(NULLIF(n.opportunity_type, '')" in list_sql and "other" in list_params
+    type_facet_sql = calls[-1][0]
+    assert "COALESCE(NULLIF(n.opportunity_type, ''), 'other') AS name" in type_facet_sql
+    assert "<> ''" not in type_facet_sql  # untyped rows are counted, not dropped
+
+
+def test_news_rejects_bad_params_and_maps_db_errors():
+    from app.db.repositories import news as repo
+
+    client = _client()
+    assert client.get("/api/news?type=party").status_code == 422
+    assert client.get("/api/news?days=0").status_code == 422
+    assert client.get("/api/news?limit=500").status_code == 422
+    with mock.patch.object(repo, "list_news", side_effect=RuntimeError("FATAL: password failure")):
+        response = client.get("/api/news")
+    assert response.status_code == 503 and "password" not in response.text.lower()
+
+
+def test_news_empty_table():
+    from app.db.repositories import news as repo
+
+    with mock.patch.object(repo.db, "fetch_all", return_value=[]):
+        body = _client().get("/api/news").json()
+    assert body["items"] == [] and body["count"] == 0
+
+
+# --- dashboard insights ------------------------------------------------------------
+
+
+def _insights_row(**overrides):
+    row = {
+        "jobs_per_day": [{"date": "2026-12-03", "count": 0}, {"date": "2026-12-04", "count": 47}],
+        "total_jobs": 72, "jobs_in_period": 47, "jobs_previous_period": 5,
+        "analyzed_jobs": 44, "average_match": 75,
+        "recommendations": [{"name": "APPLY", "count": 12}, {"name": "", "count": 3}],
+        "top_locations": '[{"name": "Remote", "count": 25}, {"name": "Hyderabad", "count": 3}]',
+        "top_companies": [{"name": "Atlassian", "count": 2}],
+        "missing_skills": [{"name": "PostgreSQL", "count": 8}, {"name": "Node.js", "count": "6"}],
+    }
+    row.update(overrides)
+    return row
+
+
+def test_insights_shape_and_parameterized_query():
+    from app.db.repositories import insights as repo
+
+    calls = []
+
+    def fake_fetch_one(sql, params=None):
+        calls.append((sql, params))
+        return _insights_row()
+
+    with mock.patch.object(repo.db, "fetch_one", side_effect=fake_fetch_one):
+        body = _client().get(f"/api/insights/{PID}?days=14").json()
+    assert body["days"] == 14 and body["timezone"] == "Asia/Kolkata"
+    assert body["jobs_per_day"] == [{"date": "2026-12-03", "count": 0}, {"date": "2026-12-04", "count": 47}]
+    assert (body["total_jobs"], body["jobs_in_period"], body["jobs_previous_period"]) == (72, 47, 5)
+    assert body["analyzed_jobs"] == 44 and body["average_match"] == 75
+    assert body["recommendations"] == [{"name": "APPLY", "count": 12}]  # blank names dropped
+    assert body["top_locations"][0] == {"name": "Remote", "count": 25}  # JSON text tolerated
+    assert body["missing_skills"][1] == {"name": "Node.js", "count": 6}
+    sql, params = calls[0]
+    assert PID not in sql and params["pid"] == PID and params["days"] == 14
+    assert "%(pid)s" in sql and "%(days)s" in sql and params["tz"] == "Asia/Kolkata"
+
+
+def test_insights_empty_database_gives_zeros():
+    from app.db.repositories import insights as repo
+
+    with mock.patch.object(repo.db, "fetch_one", return_value=None):
+        body = _client().get(f"/api/insights/{PID}").json()
+    assert body["days"] == 30 and body["jobs_per_day"] == [] and body["total_jobs"] == 0
+    assert body["average_match"] is None and body["top_locations"] == [] and body["missing_skills"] == []
+
+
+def test_insights_rejects_bad_params_and_maps_db_errors():
+    from app.db.repositories import insights as repo
+
+    client = _client()
+    assert client.get("/api/insights/not-a-uuid").status_code == 422
+    assert client.get(f"/api/insights/{PID}?days=3").status_code == 422
+    assert client.get(f"/api/insights/{PID}?days=91").status_code == 422
+    with mock.patch.object(repo.db, "fetch_one", side_effect=RuntimeError("FATAL: password failure")):
+        response = client.get(f"/api/insights/{PID}")
+    assert response.status_code == 503 and "password" not in response.text.lower()

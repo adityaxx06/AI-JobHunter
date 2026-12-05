@@ -40,3 +40,35 @@ def unsave_job(profile_id: str, job_id: str) -> Optional[dict]:
            RETURNING id""",
         (profile_id, job_id),
     )
+
+
+def list_saved_jobs(profile_id: str, limit: int = 100) -> list[dict]:
+    """Saved jobs with their details and this profile's AI match, newest save first.
+
+    Read-only. ``total_count`` (window count) carries the number of saved
+    jobs even when ``limit`` cuts the list short. ``job_matches`` is unique
+    per (profile, job), so the LEFT JOIN never duplicates a row.
+    """
+    safe_limit = max(1, min(int(limit), 200))
+    return db.fetch_all(
+        """SELECT j.id, j.title, j.location, j.is_remote, j.employment_type,
+                  j.apply_url, j.posted_at, j.created_at, j.updated_at,
+                  j.salary_min, j.salary_max, j.salary_currency,
+                  c.name AS company_name,
+                  m.match_score, m.trust_score, m.recommendation,
+                  m.strengths, m.missing_skills, m.reason,
+                  (SELECT src.source_type FROM public.job_sources src
+                    WHERE src.job_id = j.id
+                    ORDER BY src.discovered_at ASC
+                    LIMIT 1) AS source_type,
+                  s.created_at AS saved_at,
+                  COUNT(*) OVER () AS total_count
+           FROM public.saved_jobs s
+           JOIN public.jobs j ON j.id = s.job_id
+           LEFT JOIN public.companies c ON c.id = j.company_id
+           LEFT JOIN public.job_matches m ON m.job_id = j.id AND m.profile_id = s.profile_id
+           WHERE s.profile_id = %s
+           ORDER BY s.created_at DESC
+           LIMIT %s""",
+        (profile_id, safe_limit),
+    ) or []

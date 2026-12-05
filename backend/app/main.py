@@ -9,7 +9,7 @@ failing at import. No discovery, scoring, auth, or AI calls.
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import applications, db, jobs, matches, profile, rankings, saved
+from app.api.routes import applications, db, insights, jobs, matches, news, profile, rankings, saved
 from app.core.config import get_settings
 
 app = FastAPI(title="AI-JobHunter API", version="0.3.0")
@@ -30,6 +30,8 @@ app.include_router(matches.router, prefix="/api", tags=["matches"])
 app.include_router(rankings.router, prefix="/api", tags=["rankings"])
 app.include_router(applications.router, prefix="/api", tags=["applications"])
 app.include_router(saved.router, prefix="/api", tags=["saved"])
+app.include_router(news.router, prefix="/api", tags=["news"])
+app.include_router(insights.router, prefix="/api", tags=["insights"])
 
 
 @app.get("/api/health")

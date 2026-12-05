@@ -170,6 +170,20 @@ class SavedJobIdsResponse(BaseModel):
     job_ids: list[UUID] = Field(default_factory=list)
 
 
+class SavedJobItem(JobListItem):
+    """A saved job: the job-list fields plus when it was saved."""
+
+    saved_at: Optional[datetime] = None
+
+
+class SavedJobListResponse(BaseModel):
+    """Saved jobs with details for the Saved page, newest save first."""
+
+    profile_id: UUID
+    items: list[SavedJobItem] = Field(default_factory=list)
+    count: int = 0
+
+
 class SavedJobResponse(BaseModel):
     """Result of a save/unsave action."""
 
