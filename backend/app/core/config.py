@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     # API
     api_host: str = "127.0.0.1"
     api_port: int = 8000
+    # The interactive docs (/docs, /redoc, /openapi.json) list every route.
+    # Handy locally; set API_DOCS=false where the API is public (Vercel).
+    api_docs: bool = True
 
     # CORS: explicit local frontend origin(s), comma-separated. Never "*"
     # together with credentials; production stays configurable via env.

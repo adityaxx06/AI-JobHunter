@@ -13,7 +13,7 @@ import { BTN_DANGER, BTN_GHOST, BTN_PRIMARY, FieldError, Section } from "./commo
 import type { SaveState } from "./ProfileSaveState";
 
 const ACCEPTED = ".pdf,.docx,.txt";
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024; // the API's limit (backend resume_service)
 
 type Phase = "idle" | "uploading" | "review" | "applying" | "done";
 
@@ -59,7 +59,7 @@ export function ProfileResume({
       return;
     }
     if (file.size > MAX_BYTES) {
-      setError("File too large. Resumes must be 5 MB or smaller.");
+      setError("File too large. Resumes must be 4 MB or smaller.");
       return;
     }
     setPhase("uploading");
@@ -167,7 +167,7 @@ export function ProfileResume({
               <UploadIcon size={18} />
             </span>
             <span className="font-semibold text-zinc-100">Choose your resume</span>
-            <span className="text-xs">PDF, DOCX or TXT, up to 5 MB</span>
+            <span className="text-xs">PDF, DOCX or TXT, up to 4 MB</span>
             <input
               id="resume-file"
               ref={inputRef}

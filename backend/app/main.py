@@ -30,12 +30,26 @@ from app.api.routes import (
 from app.core.auth import require_user
 from app.core.config import get_settings
 
-app = FastAPI(title="AI-JobHunter API", version="0.3.0")
-
 settings = get_settings()
+
+
+def docs_settings(enabled: bool) -> dict:
+    """Where the interactive API docs live; nowhere when API_DOCS=false (hosted)."""
+    if enabled:
+        return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
+def allowed_origins(frontend_url: str) -> list:
+    """FRONTEND_URL as a list. Browsers send the origin without a trailing slash."""
+    return [origin.strip().rstrip("/") for origin in frontend_url.split(",") if origin.strip()]
+
+
+app = FastAPI(title="AI-JobHunter API", version="0.3.0", **docs_settings(settings.api_docs))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin.strip() for origin in settings.frontend_url.split(",") if origin.strip()],
+    allow_origins=allowed_origins(settings.frontend_url),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],

@@ -1,0 +1,17 @@
+# Python packages the API needs at run time. Vercel installs this file when
+# it deploys the API (README, "Deploy"); backend/requirements.txt includes it
+# and adds the test tools. Pinned known-good set: verify with a clean install
+# + pytest before changing any version. No unpinned ranges.
+fastapi==0.142.2
+uvicorn[standard]==0.54.0
+pydantic==2.13.5
+pydantic-settings==2.15.0
+psycopg[binary]==3.3.6
+psycopg-pool==3.3.3
+supabase==2.32.0
+httpx==0.28.1
+python-multipart==0.0.32
+pymupdf==1.28.2
+# Login: Supabase access tokens are verified locally (backend/app/core/auth.py).
+PyJWT==2.15.1
+cryptography==50.0.2

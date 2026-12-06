@@ -376,7 +376,7 @@ export async function parseResume(
         typeof detail?.detail === "string" ? detail.detail : "This resume file cannot be used.";
       throw new ApiError(422, message);
     }
-    if (response.status === 413) throw new ApiError(413, "File too large. Resumes must be 5 MB or smaller.");
+    if (response.status === 413) throw new ApiError(413, "File too large. Resumes must be 4 MB or smaller.");
     if (response.status === 409) throw new ApiError(409, "This name is already used.");
     if (response.status === 503)
       throw new ApiError(503, "The AI-JobHunter API is temporarily unavailable.");

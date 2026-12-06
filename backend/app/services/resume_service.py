@@ -20,8 +20,9 @@ from app.schemas.resume import ResumeExtraction, ResumeParseError, ResumeSkill
 
 logger = logging.getLogger("ai-jobhunter.resume")
 
-#: Hard upload cap (consistent with the 5 MB response caps elsewhere).
-MAX_RESUME_BYTES = 5 * 1024 * 1024
+#: Hard upload cap. Vercel refuses request bodies over 4.5 MB, so the
+#: cap stays below that wherever the API runs.
+MAX_RESUME_BYTES = 4 * 1024 * 1024
 #: Bound PDF page walks (pathological files stay cheap).
 MAX_PDF_PAGES = 20
 #: Prompt-bound resume text (documented truncation, counted in meta).
@@ -63,7 +64,7 @@ def validate_upload(filename: object, content_type: object, size: int) -> str:
     if size <= 0:
         raise ResumeError(422, "Empty file. Upload a resume with readable content.")
     if size > MAX_RESUME_BYTES:
-        raise ResumeError(413, "File too large. Resumes must be 5 MB or smaller.")
+        raise ResumeError(413, "File too large. Resumes must be 4 MB or smaller.")
     return extension
 
 

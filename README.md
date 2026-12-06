@@ -29,6 +29,7 @@ your profile with Gemini, and emails you the best matches.
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
 - [Turn on login](#turn-on-login)
+- [Deploy](#deploy)
 - [Usage](#usage)
 - [API reference](#api-reference)
 - [Running tests](#running-tests)
@@ -214,9 +215,11 @@ AI-JobHunter/
 │   ├── pipelines/     daily run, ingestion, intelligence, ranking
 │   └── main.py        command line entry point
 ├── ai/                Gemini provider and prompts
+├── api/index.py       entry point for the API on Vercel
 ├── supabase/          database migrations and sample profile
 ├── automation/        Task Scheduler scripts and run logs
 ├── docs/              detailed technical notes
+├── requirements.txt   the API's Python packages (also what Vercel installs)
 └── start_dashboard.ps1   starts the API and the dashboard together
 ```
 
@@ -400,6 +403,62 @@ your user id filled in.
 
 To turn login off again, set `AUTH_ENABLED=false` and remove the two
 `NEXT_PUBLIC_SUPABASE_*` lines.
+
+## Deploy
+
+The website and the API run on Vercel as two projects made from this
+repository. The database and login stay on Supabase, and the daily digest
+keeps running on your computer (Task Scheduler). Vercel's free Hobby plan is
+enough.
+
+Before you start, [turn on login](#turn-on-login) and check that it works
+locally, and run `supabase/migrations/006_run_history.sql` so the hosted
+dashboard can show the run status.
+
+**1. The API.** In Vercel, **Add New > Project** and import this repository.
+
+- **Root Directory:** the repository root. **Framework Preset:** FastAPI.
+  Vercel installs `requirements.txt` and serves `api/index.py` with
+  Python 3.12 (`.python-version`).
+- **Environment Variables:**
+
+  | Name | Value |
+  |---|---|
+  | `DATABASE_URL` | Supabase **Connect > Session pooler** string. Vercel can't reach the direct connection, which is IPv6-only |
+  | `SUPABASE_URL` | your project URL |
+  | `AUTH_ENABLED` | `true` |
+  | `GEMINI_API_KEY`, `GEMINI_MODEL` | as in `.env` |
+  | `API_DOCS` | `false` |
+  | `FRONTEND_URL` | the website's address, once step 2 is done |
+
+  The API doesn't use `SUPABASE_SERVICE_ROLE_KEY` or the worker's keys
+  (SerpApi, SMTP), so leave them out.
+- **Check:** `https://<your-api>.vercel.app/api/health` answers
+  `{"status":"ok",...}`, and `/api/runs` answers 401.
+
+**2. The website.** **Add New > Project** again, with the same repository.
+
+- **Root Directory:** `frontend`. **Framework Preset:** Next.js.
+- **Environment Variables:** `NEXT_PUBLIC_API_URL` (the API's address, no
+  trailing slash), `NEXT_PUBLIC_SUPABASE_URL` and
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+
+**3. Connect them.**
+
+- In the API project, set `FRONTEND_URL` to the website's address, for
+  example `https://<your-site>.vercel.app`, then redeploy. Add
+  `,http://localhost:3000` to keep using the local website with this API.
+- In Supabase, **Authentication > URL Configuration:** set **Site URL** to the
+  website's address and add `https://<your-site>.vercel.app/auth/confirm` to
+  **Redirect URLs**. Keep the localhost entries for local use.
+
+**4. Check it:** sign in, open the dashboard, ask for a password reset email,
+and sign out.
+
+Every push to `master` redeploys both projects. Resume uploads are limited
+to 4 MB, below Vercel's request limit. The run status shows runs the worker
+has copied to the database, which it does after every run once migration 006
+is in place.
 
 ## Usage
 
