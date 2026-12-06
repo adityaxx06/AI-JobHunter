@@ -21,7 +21,7 @@ import {
   withSignature,
 } from "@/lib/applyKit";
 import { copyToClipboard } from "@/lib/clipboard";
-import { DEFAULT_PROFILE_ID } from "@/lib/config";
+import { activeProfileId } from "@/lib/session";
 import { runTimeLabel } from "@/lib/runs";
 import { cn } from "@/lib/utils";
 import type { ApplyKitResponse } from "@/types/applyKit";
@@ -222,7 +222,7 @@ export function ApplyKitCard({
   /** The signed cover note (null without a kit), for Quick apply to copy. */
   onCoverNote?: (note: string | null) => void;
 }) {
-  const profileId = DEFAULT_PROFILE_ID;
+  const profileId = activeProfileId();
   const [result, setResult] = useState<ApplyKitResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

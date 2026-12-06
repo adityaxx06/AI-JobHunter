@@ -15,7 +15,7 @@ import { JobCardSkeleton } from "@/components/ui/Skeleton";
 import { useSavedJobs } from "@/components/saved/SavedJobsContext";
 import { useApplicationStatus } from "@/components/applications/ApplicationStatusContext";
 import { getJobs, getProfile } from "@/lib/api";
-import { DEFAULT_PROFILE_ID } from "@/lib/config";
+import { activeProfileId } from "@/lib/session";
 import {
   EMPLOYMENT_OPTIONS,
   EXPLORER_PAGE_SIZE,
@@ -91,7 +91,7 @@ export function JobExplorer() {
 
   // Profile-driven filter options (falls back to presentation lists).
   useEffect(() => {
-    getProfile(DEFAULT_PROFILE_ID)
+    getProfile(activeProfileId())
       .then((profile) => {
         const roles = profile.target_roles
           .map((entry) => entry.role_name.trim())
@@ -116,7 +116,7 @@ export function JobExplorer() {
     getJobs({
       limit: EXPLORER_PAGE_SIZE,
       offset: (page - 1) * EXPLORER_PAGE_SIZE,
-      profileId: DEFAULT_PROFILE_ID,
+      profileId: activeProfileId(),
       search: q || undefined,
       role: role || undefined,
       location: location === "Remote" ? undefined : location || undefined,

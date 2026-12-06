@@ -6,6 +6,8 @@
 export const API_BASE_URL: string =
   process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8001";
 
-// Single MVP profile constant. Deliberately one place only — authentication
-// will replace this later. No sensitive personal data is stored here.
+// The single local profile (supabase/seed.sql). With login off every page
+// uses it; with login on, your profile comes from GET /api/me instead
+// (lib/session.ts), and this is the profile you link to your account.
+// No sensitive personal data is stored here.
 export const DEFAULT_PROFILE_ID = "11111111-1111-1111-1111-111111111111";

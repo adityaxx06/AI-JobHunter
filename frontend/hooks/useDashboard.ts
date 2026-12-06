@@ -15,7 +15,7 @@ import {
   getMatches,
   getRankings,
 } from "@/lib/api";
-import { DEFAULT_PROFILE_ID } from "@/lib/config";
+import { activeProfileId } from "@/lib/session";
 import type { InsightsResponse } from "@/types/insights";
 import type { RankedJob } from "@/types/job";
 
@@ -81,12 +81,12 @@ export function useDashboard(): DashboardState {
     (async () => {
       const [jobs, matches, rankings, applications] = await Promise.allSettled([
         getJobs({ limit: 1, offset: 0 }),
-        getMatches(DEFAULT_PROFILE_ID, { limit: 1, offset: 0 }),
+        getMatches(activeProfileId(), { limit: 1, offset: 0 }),
         // Latest-feed eligibility: the dashboard surfaces only fresh,
         // geography-fit, role-fit matches (ineligible rows never render
         // as verified-new opportunities).
-        getRankings(DEFAULT_PROFILE_ID, { limit: 100, eligibleOnly: true }),
-        getApplications(DEFAULT_PROFILE_ID, { limit: 1, offset: 0 }),
+        getRankings(activeProfileId(), { limit: 100, eligibleOnly: true }),
+        getApplications(activeProfileId(), { limit: 1, offset: 0 }),
       ]);
       if (current !== requestId.current || controller.signal.aborted) return;
 

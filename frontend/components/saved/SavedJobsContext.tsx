@@ -7,7 +7,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { getSavedJobIds, saveJob, unsaveJob } from "@/lib/api";
-import { DEFAULT_PROFILE_ID } from "@/lib/config";
+import { activeProfileId } from "@/lib/session";
 
 export interface SavedJobsState {
   savedIds: Set<string>;
@@ -26,7 +26,7 @@ export function SavedJobsProvider({ children }: { children: React.ReactNode }) {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
-  const profileId = DEFAULT_PROFILE_ID;
+  const profileId = activeProfileId();
   const { toast } = useToast();
 
   useEffect(() => {

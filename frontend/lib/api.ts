@@ -1,6 +1,13 @@
 // Typed FastAPI client (Phase 5.4 endpoints). All requests flow through
 // `request()` — no raw fetch() calls scattered across components.
-import { API_BASE_URL, DEFAULT_PROFILE_ID } from "@/lib/config";
+//
+// With login on, every request carries the Supabase access token
+// (Authorization: Bearer …), and a 401 answer hands over to the account gate,
+// which signs out locally and opens the sign-in page. Profile ids default to
+// the signed-in account's profile (lib/session.ts).
+import { API_BASE_URL } from "@/lib/config";
+import { accessToken, activeProfileId, hasTokenSource, reportSignedOut } from "@/lib/session";
+import type { MeResponse } from "@/types/account";
 import type {
   ApplicationCreatePayload,
   ApplicationItem,
@@ -88,16 +95,25 @@ function request<T>(path: string, params: QueryParams = {}, init: RequestInit = 
   return entry.promise as Promise<T>;
 }
 
+/** The login header, when signed in. Without login nothing is awaited, so fetch starts at once. */
+async function authHeaders(): Promise<Record<string, string>> {
+  const token = await accessToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+const SIGN_IN_AGAIN = "Sign in to continue.";
+
 async function send<T>(
   path: string,
   params: QueryParams = {},
   init: RequestInit = {},
 ): Promise<T> {
   const { headers: initHeaders, ...rest } = init;
+  const auth = hasTokenSource() ? await authHeaders() : {};
   let response: Response;
   try {
     response = await fetch(buildUrl(path, params), {
-      headers: { Accept: "application/json", ...(initHeaders ?? {}) },
+      headers: { Accept: "application/json", ...auth, ...(initHeaders ?? {}) },
       ...rest,
     });
   } catch {
@@ -105,6 +121,11 @@ async function send<T>(
     throw new ApiError(0, "Unable to reach the AI-JobHunter API.");
   }
   if (!response.ok) {
+    if (response.status === 401) {
+      reportSignedOut();
+      const explained = await explainedError(response);
+      throw explained ?? new ApiError(401, SIGN_IN_AGAIN, "unauthorized");
+    }
     const explained = await explainedError(response);
     if (explained) throw explained;
     if (response.status === 404) throw new ApiError(404, "Not found.");
@@ -118,6 +139,11 @@ async function send<T>(
 
 export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return request<HealthResponse>("/api/health", {}, { signal });
+}
+
+/** Who is signed in, and which profile is theirs (profile_id is null until it's linked). */
+export function getMe(): Promise<MeResponse> {
+  return request<MeResponse>("/api/me");
 }
 
 export function getJobs(params: JobSearchParams = {}): Promise<JobListResponse> {
@@ -151,7 +177,7 @@ export function getJobs(params: JobSearchParams = {}): Promise<JobListResponse> 
   });
 }
 
-export function getProfile(profileId: string = DEFAULT_PROFILE_ID): Promise<ProfileResponse> {
+export function getProfile(profileId: string = activeProfileId()): Promise<ProfileResponse> {
   return request<ProfileResponse>(`/api/profiles/${profileId}`);
 }
 
@@ -167,7 +193,7 @@ export interface ProfilePatch {
 }
 
 export function patchProfile(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   body: ProfilePatch,
 ): Promise<ProfileScalar> {
   return request<ProfileScalar>(`/api/profiles/${profileId}`, {}, {
@@ -194,7 +220,7 @@ export interface SkillResult {
 }
 
 export function addSkill(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   body: SkillCreate,
 ): Promise<SkillResult> {
   return request<SkillResult>(`/api/profiles/${profileId}/skills`, {}, {
@@ -205,7 +231,7 @@ export function addSkill(
 }
 
 export function patchSkill(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   skillId: string,
   body: SkillUpdate,
 ): Promise<ProfileSkill> {
@@ -217,7 +243,7 @@ export function patchSkill(
 }
 
 export function deleteSkill(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   skillId: string,
 ): Promise<{ deleted: boolean }> {
   return request<{ deleted: boolean }>(`/api/profiles/${profileId}/skills/${skillId}`, {}, {
@@ -241,7 +267,7 @@ export interface RoleResult {
 }
 
 export function addRole(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   body: RoleCreate,
 ): Promise<RoleResult> {
   return request<RoleResult>(`/api/profiles/${profileId}/roles`, {}, {
@@ -252,7 +278,7 @@ export function addRole(
 }
 
 export function patchRole(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   roleId: string,
   body: RoleUpdate,
 ): Promise<ProfileRole> {
@@ -264,7 +290,7 @@ export function patchRole(
 }
 
 export function deleteRole(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   roleId: string,
 ): Promise<{ deleted: boolean }> {
   return request<{ deleted: boolean }>(`/api/profiles/${profileId}/roles/${roleId}`, {}, {
@@ -290,7 +316,7 @@ export interface LocationResult {
 }
 
 export function addLocation(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   body: LocationCreate,
 ): Promise<LocationResult> {
   return request<LocationResult>(`/api/profiles/${profileId}/locations`, {}, {
@@ -301,7 +327,7 @@ export function addLocation(
 }
 
 export function patchLocation(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   locationId: string,
   body: LocationUpdate,
 ): Promise<ProfileLocation> {
@@ -313,7 +339,7 @@ export function patchLocation(
 }
 
 export function deleteLocation(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   locationId: string,
 ): Promise<{ deleted: boolean }> {
   return request<{ deleted: boolean }>(`/api/profiles/${profileId}/locations/${locationId}`, {}, {
@@ -323,18 +349,26 @@ export function deleteLocation(
 
 export async function parseResume(
   file: File,
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   signal?: AbortSignal,
 ): Promise<ResumeParseResponse> {
   const form = new FormData();
   form.append("file", file, file.name);
+  const auth = await authHeaders();
   const response = await fetch(
     `${API_BASE_URL}/api/profiles/${profileId}/resume/parse`,
-    { method: "POST", headers: { Accept: "application/json" }, body: form, signal },
+    { method: "POST", headers: { Accept: "application/json", ...auth }, body: form, signal },
   ).catch(() => {
     throw new ApiError(0, "Unable to reach the AI-JobHunter API.");
   });
   if (!response.ok) {
+    if (response.status === 401) {
+      reportSignedOut();
+      throw new ApiError(401, SIGN_IN_AGAIN, "unauthorized");
+    }
+    if (response.status === 403) {
+      throw (await explainedError(response)) ?? new ApiError(403, "That profile belongs to another account.", "forbidden");
+    }
     if (response.status === 404) throw new ApiError(404, "Not found.");
     if (response.status === 422) {
       const detail = await response.json().catch(() => null);
@@ -351,12 +385,12 @@ export async function parseResume(
   return (await response.json()) as ResumeParseResponse;
 }
 
-export function getJob(jobId: string, profileId: string = DEFAULT_PROFILE_ID): Promise<JobDetail> {
+export function getJob(jobId: string, profileId: string = activeProfileId()): Promise<JobDetail> {
   return request<JobDetail>(`/api/jobs/${jobId}`, { profile_id: profileId });
 }
 
 export function getMatches(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   options: { limit?: number; offset?: number } = {},
 ): Promise<MatchListResponse> {
   const { limit = 20, offset = 0 } = options;
@@ -364,7 +398,7 @@ export function getMatches(
 }
 
 export function getRankings(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   options: { limit?: number; eligibleOnly?: boolean } = {},
 ): Promise<RankingResponse> {
   const { limit = 20, eligibleOnly = false } = options;
@@ -375,7 +409,7 @@ export function getRankings(
 }
 
 export function getApplications(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   options: { limit?: number; offset?: number; status?: string } = {},
 ): Promise<ApplicationListResponse> {
   const { limit = 20, offset = 0, status } = options;
@@ -387,14 +421,14 @@ export function getApplications(
 }
 
 export function getSavedJobIds(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
 ): Promise<SavedJobIdsResponse> {
   return request<SavedJobIdsResponse>(`/api/saved-jobs/${profileId}`);
 }
 
 /** Saved jobs with details and the AI match, newest save first (Saved page). */
 export function getSavedJobs(
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
   limit = 100,
   signal?: AbortSignal,
 ): Promise<SavedJobListResponse> {
@@ -403,7 +437,7 @@ export function getSavedJobs(
 
 export function saveJob(
   jobId: string,
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
 ): Promise<SavedJobResponse> {
   return request<SavedJobResponse>(
     `/api/saved-jobs/${profileId}/${jobId}`,
@@ -414,7 +448,7 @@ export function saveJob(
 
 export function unsaveJob(
   jobId: string,
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
 ): Promise<SavedJobResponse> {
   return request<SavedJobResponse>(
     `/api/saved-jobs/${profileId}/${jobId}`,
@@ -433,14 +467,14 @@ function jsonInit(method: string, payload: unknown): RequestInit {
 
 export function getApplication(
   jobId: string,
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
 ): Promise<ApplicationItem> {
   return request<ApplicationItem>(`/api/applications/${profileId}/${jobId}`);
 }
 
 export function createApplication(
   payload: ApplicationCreatePayload,
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
 ): Promise<ApplicationItem> {
   return request<ApplicationItem>(
     `/api/applications/${profileId}`,
@@ -452,7 +486,7 @@ export function createApplication(
 export function updateApplication(
   jobId: string,
   payload: ApplicationUpdatePayload,
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
 ): Promise<ApplicationItem> {
   return request<ApplicationItem>(
     `/api/applications/${profileId}/${jobId}`,
@@ -464,7 +498,7 @@ export function updateApplication(
 /** Take a job off the tracker (its notes go with it). 404 means it was already gone. */
 export function deleteApplication(
   jobId: string,
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
 ): Promise<ApplicationDeleteResponse> {
   return request<ApplicationDeleteResponse>(
     `/api/applications/${profileId}/${jobId}`,
@@ -495,7 +529,7 @@ export function getRuns(limit = 10): Promise<import("@/types/runs").RunListRespo
 /** One Gemini call: tailored application help for one job. Never cached here. */
 export function createApplyKit(
   jobId: string,
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
 ): Promise<import("@/types/applyKit").ApplyKitResponse> {
   return request(`/api/apply-kit/${profileId}/${jobId}`, {}, { method: "POST" });
 }
@@ -505,7 +539,7 @@ export function createApplyKit(
 /** Aggregates for the dashboard widgets over the last `days` days (7–90). */
 export function getInsights(
   days = 30,
-  profileId: string = DEFAULT_PROFILE_ID,
+  profileId: string = activeProfileId(),
 ): Promise<import("@/types/insights").InsightsResponse> {
   return request(`/api/insights/${profileId}`, { days });
 }

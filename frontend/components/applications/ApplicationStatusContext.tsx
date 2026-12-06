@@ -7,7 +7,7 @@
 // (Jobs, Saved, Dashboard) shows the new status without a reload.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getApplications } from "@/lib/api";
-import { DEFAULT_PROFILE_ID } from "@/lib/config";
+import { activeProfileId } from "@/lib/session";
 
 export interface ApplicationStatusState {
   statusByJobId: Map<string, string>;
@@ -20,7 +20,7 @@ const ApplicationStatusContext = createContext<ApplicationStatusState | null>(nu
 export function ApplicationStatusProvider({ children }: { children: React.ReactNode }) {
   const [statusByJobId, setStatusByJobId] = useState<Map<string, string>>(new Map());
   const requestId = useRef(0);
-  const profileId = DEFAULT_PROFILE_ID;
+  const profileId = activeProfileId();
 
   useEffect(() => {
     const current = ++requestId.current;
