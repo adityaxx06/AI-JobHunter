@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { Shell } from "@/components/layout/Shell";
 import { Providers } from "@/components/providers/Providers";
 import { DEFAULT_THEME, THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -24,9 +23,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
-        <Providers>
-          <Shell>{children}</Shell>
-        </Providers>
+        {/* Public pages (landing, sign-in) render bare; app pages add the
+            sidebar frame in app/(app)/layout.tsx. */}
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

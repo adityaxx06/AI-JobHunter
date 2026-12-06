@@ -9,11 +9,12 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useAccount } from "@/components/auth/AccountGate";
 import { LastRunStatus } from "@/components/dashboard/RecentRuns";
 import { NAV, isActive } from "@/components/layout/routes";
 import { useNews } from "@/components/providers/NewsProvider";
 import { useSavedJobs } from "@/components/saved/SavedJobsContext";
-import { ChevronLeftIcon, ClockIcon, SearchIcon, SparkIcon } from "@/components/ui/icons";
+import { ChevronLeftIcon, ClockIcon, LogOutIcon, SearchIcon, SparkIcon } from "@/components/ui/icons";
 import { nextDigestLabel } from "@/lib/digest";
 import { openQuickSearch } from "@/lib/quickSearch";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,7 @@ export function Sidebar({
   const pathname = usePathname();
   const { unreadCount } = useNews();
   const { savedIds } = useSavedJobs();
+  const account = useAccount();
   const [nextDigest, setNextDigest] = useState<string>("");
   const [isMac, setIsMac] = useState(false);
 
@@ -178,7 +180,7 @@ export function Sidebar({
         <Link
           href="/profile"
           onClick={onNavigate}
-          title="Aditya · MCA Student"
+          title={account?.email ? `Aditya · ${account.email}` : "Aditya · MCA Student"}
           className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 transition-colors hover:bg-ink-850", collapsed && "justify-center")}
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink-800 text-sm font-semibold text-zinc-200">
@@ -193,6 +195,17 @@ export function Sidebar({
             </span>
           )}
         </Link>
+        {account && (
+          <button
+            type="button"
+            onClick={account.signOut}
+            aria-label="Sign out"
+            title="Sign out"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-fog-dim transition-colors hover:bg-ink-850 hover:text-zinc-100"
+          >
+            <LogOutIcon size={15} />
+          </button>
+        )}
         {onToggleCollapsed && (
           <button
             type="button"

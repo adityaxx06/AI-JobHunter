@@ -17,7 +17,7 @@ import { ProfileSaveState, IDLE_SAVE, type SaveState } from "@/components/profil
 import { ProfileSkills } from "@/components/profile/ProfileSkills";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getProfile } from "@/lib/api";
-import { DEFAULT_PROFILE_ID } from "@/lib/config";
+import { activeProfileId } from "@/lib/session";
 import type { ProfileLocation, ProfileRole, ProfileScalar, ProfileSkill } from "@/types/job";
 
 type PageStatus = "loading" | "ready" | "error";
@@ -63,7 +63,7 @@ export default function ProfilePage() {
   const load = useCallback(() => {
     const current = ++requestId.current;
     setStatus("loading");
-    getProfile(DEFAULT_PROFILE_ID)
+    getProfile(activeProfileId())
       .then((response) => {
         if (current !== requestId.current) return;
         setProfile(response.profile);

@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useSavedJobs } from "@/components/saved/SavedJobsContext";
 import { useApplicationStatus } from "@/components/applications/ApplicationStatusContext";
 import { createApplication, getApplication, getJob, updateApplication } from "@/lib/api";
-import { DEFAULT_PROFILE_ID } from "@/lib/config";
+import { activeProfileId } from "@/lib/session";
 import type { ApplicationItem, JobDetail } from "@/types/job";
 
 const UUID_RE =
@@ -114,8 +114,8 @@ export default function JobDetailPage() {
     const current = ++requestId.current;
     setStatus("loading");
     Promise.allSettled([
-      getJob(jobId, DEFAULT_PROFILE_ID),
-      getApplication(jobId, DEFAULT_PROFILE_ID),
+      getJob(jobId, activeProfileId()),
+      getApplication(jobId, activeProfileId()),
     ]).then(([jobResult, appResult]) => {
       if (current !== requestId.current) return;
       if (jobResult.status === "rejected") {
@@ -155,8 +155,8 @@ export default function JobDetailPage() {
     // Already on the board as Saved: move it to Applied (creating would return the Saved row unchanged).
     const save =
       application?.status === "saved"
-        ? updateApplication(jobId, { status: "applied" }, DEFAULT_PROFILE_ID)
-        : createApplication({ job_id: jobId, status: "applied" }, DEFAULT_PROFILE_ID);
+        ? updateApplication(jobId, { status: "applied" }, activeProfileId())
+        : createApplication({ job_id: jobId, status: "applied" }, activeProfileId());
     save
       .then((saved) => {
         setApplication(saved);

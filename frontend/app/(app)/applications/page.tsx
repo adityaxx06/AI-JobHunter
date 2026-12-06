@@ -19,7 +19,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, deleteApplication, getApplications, updateApplication } from "@/lib/api";
 import { BOARD_COLUMNS, groupByColumn, statusLabel } from "@/lib/applicationStatus";
-import { DEFAULT_PROFILE_ID } from "@/lib/config";
+import { activeProfileId } from "@/lib/session";
 import type { ApplicationItem } from "@/types/job";
 
 type PageStatus = "loading" | "ready" | "error";
@@ -43,7 +43,7 @@ export default function ApplicationsPage() {
   const load = useCallback(() => {
     const current = ++requestId.current;
     setStatus("loading");
-    getApplications(DEFAULT_PROFILE_ID, { limit: 100, offset: 0 })
+    getApplications(activeProfileId(), { limit: 100, offset: 0 })
       .then((response) => {
         if (current !== requestId.current) return;
         setItems(response.items);
@@ -80,7 +80,7 @@ export default function ApplicationsPage() {
       setMovingId(application.id);
       // Optimistic: the card jumps columns now and comes back if the API says no.
       replace({ ...application, status: next });
-      updateApplication(application.job_id, { status: next }, DEFAULT_PROFILE_ID)
+      updateApplication(application.job_id, { status: next }, activeProfileId())
         .then((updated) => {
           replace(updated);
           setJobStatus(updated.job_id, updated.status);
@@ -101,7 +101,7 @@ export default function ApplicationsPage() {
       setSaving(true);
       setJustSaved(false);
       setModalError(null);
-      updateApplication(selected.job_id, input, DEFAULT_PROFILE_ID)
+      updateApplication(selected.job_id, input, activeProfileId())
         .then((updated) => {
           replace(updated);
           setJobStatus(updated.job_id, updated.status);
@@ -128,7 +128,7 @@ export default function ApplicationsPage() {
       setSelectedId(null);
       toast({ title: "Removed from your tracker", tone: "success" });
     };
-    deleteApplication(target.job_id, DEFAULT_PROFILE_ID)
+    deleteApplication(target.job_id, activeProfileId())
       .then(removed)
       .catch((error) => {
         // 404: it was already gone (another tab, say), so the board just catches up.
