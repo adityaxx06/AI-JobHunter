@@ -20,6 +20,7 @@ import {
   skillsText,
   withSignature,
 } from "@/lib/applyKit";
+import { copyToClipboard } from "@/lib/clipboard";
 import { DEFAULT_PROFILE_ID } from "@/lib/config";
 import { runTimeLabel } from "@/lib/runs";
 import { cn } from "@/lib/utils";
@@ -28,29 +29,6 @@ import type { ApplyKitResponse } from "@/types/applyKit";
 interface ProfileFacts {
   name: string | null;
   supportsProjects: boolean;
-}
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // Older browsers or no permission: fall back to a hidden text box.
-    try {
-      const box = document.createElement("textarea");
-      box.value = text;
-      box.setAttribute("readonly", "");
-      box.style.position = "fixed";
-      box.style.opacity = "0";
-      document.body.appendChild(box);
-      box.select();
-      const done = document.execCommand("copy");
-      box.remove();
-      return done;
-    } catch {
-      return false;
-    }
-  }
 }
 
 function CopyButton({ text, label }: { text: string; label: string }) {
@@ -234,7 +212,16 @@ function KitView({
   );
 }
 
-export function ApplyKitCard({ jobId, applicationStatus }: { jobId: string; applicationStatus: string | null }) {
+export function ApplyKitCard({
+  jobId,
+  applicationStatus,
+  onCoverNote,
+}: {
+  jobId: string;
+  applicationStatus: string | null;
+  /** The signed cover note (null without a kit), for Quick apply to copy. */
+  onCoverNote?: (note: string | null) => void;
+}) {
   const profileId = DEFAULT_PROFILE_ID;
   const [result, setResult] = useState<ApplyKitResponse | null>(null);
   const [busy, setBusy] = useState(false);
@@ -266,6 +253,11 @@ export function ApplyKitCard({ jobId, applicationStatus }: { jobId: string; appl
       live = false;
     };
   }, [hasKit, profile, profileId]);
+
+  const coverNote = result ? withSignature(result.kit.cover_note, profile?.name) || null : null;
+  useEffect(() => {
+    onCoverNote?.(coverNote);
+  }, [coverNote, onCoverNote]);
 
   async function prepare() {
     if (inFlight.current) return; // a double click must not spend two AI calls

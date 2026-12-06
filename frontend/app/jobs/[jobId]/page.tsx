@@ -13,7 +13,7 @@ import { BackIcon, RefreshIcon } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useSavedJobs } from "@/components/saved/SavedJobsContext";
 import { useApplicationStatus } from "@/components/applications/ApplicationStatusContext";
-import { createApplication, getApplication, getJob } from "@/lib/api";
+import { createApplication, getApplication, getJob, updateApplication } from "@/lib/api";
 import { DEFAULT_PROFILE_ID } from "@/lib/config";
 import type { ApplicationItem, JobDetail } from "@/types/job";
 
@@ -152,10 +152,15 @@ export default function JobDetailPage() {
     if (appPending) return;
     setAppPending(true);
     setAppError(null);
-    createApplication({ job_id: jobId, status: "applied" }, DEFAULT_PROFILE_ID)
-      .then((created) => {
-        setApplication(created);
-        setJobStatus(jobId, created.status);
+    // Already on the board as Saved: move it to Applied (creating would return the Saved row unchanged).
+    const save =
+      application?.status === "saved"
+        ? updateApplication(jobId, { status: "applied" }, DEFAULT_PROFILE_ID)
+        : createApplication({ job_id: jobId, status: "applied" }, DEFAULT_PROFILE_ID);
+    save
+      .then((saved) => {
+        setApplication(saved);
+        setJobStatus(jobId, saved.status);
       })
       .catch(() => {
         setAppError("Couldn't track this application. Try again.");
@@ -163,7 +168,7 @@ export default function JobDetailPage() {
       .finally(() => {
         setAppPending(false);
       });
-  }, [appPending, jobId, setJobStatus]);
+  }, [appPending, application?.status, jobId, setJobStatus]);
 
   return (
     <AppShell title="Job details">

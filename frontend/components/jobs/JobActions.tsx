@@ -1,9 +1,9 @@
 "use client";
 
 // Shared Apply/Save actions (single implementation for cards + detail page).
-// Apply opens the real backend URL in a new tab and never touches internal
-// state. Save toggles through SavedJobsContext via the parent's handler; the
-// bookmark pops when saved.
+// Apply opens the real backend URL in a new tab; on the job page onApply runs
+// first (Quick apply copies the cover note there). Save toggles through
+// SavedJobsContext via the parent's handler; the bookmark pops when saved.
 import { AnimatePresence, motion } from "framer-motion";
 import { BookmarkFilledIcon, BookmarkIcon, ExternalIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
@@ -12,10 +12,13 @@ export function ApplyButton({
   applyUrl,
   title,
   className,
+  onApply,
 }: {
   applyUrl: string | null;
   title: string | null;
   className?: string;
+  /** Runs on click, just before the new tab opens. */
+  onApply?: () => void;
 }) {
   const label = `Apply for ${title ?? "this role"}`;
   if (!applyUrl) {
@@ -39,6 +42,7 @@ export function ApplyButton({
       href={applyUrl}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={onApply}
       aria-label={`${label} (opens in a new tab)`}
       className={cn("btn-primary", className)}
     >

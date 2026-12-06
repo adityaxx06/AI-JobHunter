@@ -95,7 +95,7 @@ the original site.
 |---|---|
 | **Dashboard** | New jobs, AI verdicts, match quality, jobs found per day, top matches, hiring news, top locations, skills to learn and recent digest runs |
 | **Jobs** | Every job found, with search, sort and filters (work mode, match %, AI verdict, role, location, trust, job type) |
-| **Job details** | Match gauge, trust score, why it matches, skills to strengthen, an apply kit, the full description, and Apply / Save / Track buttons |
+| **Job details** | Match gauge, trust score, why it matches, skills to strengthen, an apply kit, the full description, and Apply (Quick apply) / Save / Track buttons |
 | **Saved** | Bookmarked jobs, with "Mark applied" |
 | **Applications** | A board with Saved, Applied, Assessment, Interview, Offer and Closed columns, plus notes, the date of the next step, a "Follow up" tag after a quiet week and removal |
 | **News** | Hiring news, filterable by type, company and date |
@@ -125,6 +125,10 @@ phone.
 - Upload a PDF, DOCX or TXT resume and Gemini suggests skills, roles and
   projects to add to your profile.
 - Nothing changes until you review the suggestions and apply them. The file
+- **Quick apply:** with a kit ready, Apply copies your cover note before it
+  opens the job's site. When you come back to the tab, the page asks "Did you
+  apply?", and Yes moves the job to Applied on your board. You still submit
+  the application on the job's site yourself.
   is read in memory and never stored.
 
 ## How it works
