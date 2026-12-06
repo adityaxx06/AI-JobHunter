@@ -28,6 +28,7 @@ your profile with Gemini, and emails you the best matches.
 - [Project structure](#project-structure)
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
+- [Turn on login](#turn-on-login)
 - [Usage](#usage)
 - [API reference](#api-reference)
 - [Running tests](#running-tests)
@@ -101,6 +102,10 @@ the original site.
 | **News** | Hiring news, filterable by type, company and date |
 | **Profile** | Skills, target roles, locations, job preferences, and your projects and experience |
 
+A public landing page at `/` explains the project to visitors. With login
+turned on, every other page needs you to sign in (email and password, with a
+"Forgot password?" email link); see [Turn on login](#turn-on-login).
+
 The sidebar shows when the next email digest is due and how the last run
 went: done, failed, or missed (for example, the laptop was off at 08:00).
 Every run is recorded in `automation/logs/run_history.json`.
@@ -120,15 +125,15 @@ phone.
   sent (your name is added to the cover note in the browser).
 - Interview questions open on their own once the job reaches Assessment or
   Interview on your board.
+- **Quick apply:** with a kit ready, Apply copies your cover note before it
+  opens the job's site. When you come back to the tab, the page asks "Did you
+  apply?", and Yes moves the job to Applied on your board. You still submit
+  the application on the job's site yourself.
 
 ### Resume upload
 - Upload a PDF, DOCX or TXT resume and Gemini suggests skills, roles and
   projects to add to your profile.
 - Nothing changes until you review the suggestions and apply them. The file
-- **Quick apply:** with a kit ready, Apply copies your cover note before it
-  opens the job's site. When you come back to the tab, the page asks "Did you
-  apply?", and Yes moves the job to Applied on your board. You still submit
-  the application on the job's site yourself.
   is read in memory and never stored.
 
 ## How it works
@@ -192,7 +197,7 @@ email preview, but saves nothing, calls no AI and sends nothing.
 ```
 AI-JobHunter/
 ├── frontend/          Next.js dashboard
-│   ├── app/           pages (dashboard, jobs, saved, applications, news, profile)
+│   ├── app/           landing page, (auth) sign-in pages, (app) dashboard pages
 │   ├── components/    UI components
 │   └── lib/           API client and helpers
 ├── backend/           FastAPI app
@@ -244,6 +249,8 @@ In the Supabase SQL editor, run these files in order:
 4. `supabase/migrations/004_profile_projects.sql`: the Projects & experience
    box the apply kit uses for resume points
 5. `supabase/seed.sql`: a sample fresher profile that the dashboard uses
+6. `supabase/migrations/005_login_owner.sql`: one profile per account and
+   owner-only row-level security. Needed for login; harmless without it
 
 Then copy the database connection string into `.env` as `DATABASE_URL`.
 
@@ -332,6 +339,65 @@ Every feature is off by default. Turn on what you need:
 | `NEWS_MAX_ITEMS` | 8 | Most news items per run |
 | `AI_MAX_JOBS_PER_RUN` | 20 | Most jobs scored by Gemini per run |
 
+## Turn on login
+
+Login is off until you turn it on, so a fresh copy works without an account.
+Turn it on before the website can be reached from anywhere but your own
+computer. It's for one owner: sign-ups stay off, and you create your account
+yourself.
+
+**1. In the Supabase dashboard** (about 10 minutes):
+
+1. **Authentication > Sign In / Providers:** keep **Email** on and turn
+   **Allow new users to sign up** off.
+2. **Authentication > Users > Add user > Create new user:** your email and a
+   strong password, with **Auto Confirm User** ticked.
+3. **Authentication > URL Configuration:** set **Site URL** to
+   `http://localhost:3000`, and add `http://localhost:3000/auth/confirm` to
+   **Redirect URLs**. (Once the site is online, use its address instead.)
+4. **Authentication > Emails > Reset Password:** replace the link in the
+   template with the line below. The reset link then works in any browser,
+   not only the one you asked from.
+
+   ```html
+   <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password">Reset your password</a>
+   ```
+
+5. Recommended: **Authentication > Emails > SMTP Settings**, with your Gmail
+   app password (host `smtp.gmail.com`, port 587). Supabase's built-in sender
+   only sends a few emails an hour.
+
+**2. In the SQL editor:** run `supabase/migrations/005_login_owner.sql`, then
+link the profile to your account. Your user id is on the
+**Authentication > Users** page.
+
+```sql
+UPDATE public.profiles SET user_id = '<your user id>'
+WHERE id = '11111111-1111-1111-1111-111111111111';
+```
+
+**3. Switch it on:**
+
+- In `.env`: `AUTH_ENABLED=true`, with `SUPABASE_URL` filled in. If
+  **Project settings > JWT Keys** shows your project still uses the legacy JWT
+  secret, also set `SUPABASE_JWT_SECRET`.
+- In `frontend/.env.local`: `NEXT_PUBLIC_SUPABASE_URL` (the same URL) and
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY` (the anon or publishable key from
+  **Project settings > API Keys**). Never the service role key.
+- Restart with `.\start_dashboard.ps1`.
+
+**4. Check it:** open http://localhost:3000 and sign in. Then try a wrong
+password, the "Forgot password?" email, and Sign out (bottom of the sidebar).
+`curl http://127.0.0.1:8001/api/runs` should answer 401.
+
+If the website asks for a login but the API still has `AUTH_ENABLED` off, the
+dashboard shows a red warning, because the API would still be open. If you're
+signed in but no profile is linked, the dashboard shows the `UPDATE` line with
+your user id filled in.
+
+To turn login off again, set `AUTH_ENABLED=false` and remove the two
+`NEXT_PUBLIC_SUPABASE_*` lines.
+
 ## Usage
 
 ### Run the digest
@@ -371,13 +437,19 @@ On Linux or macOS, schedule `python -m worker.main --daily --live` with cron.
 
 ## API reference
 
-All routes start with `/api`. The app serves one built-in profile, so there is
-no login. Full request and response details are in the interactive docs at
-`/docs`.
+All routes start with `/api`. Full request and response details are in the
+interactive docs at `/docs`.
+
+With login off (the default) the API serves the one built-in profile to
+anyone who can reach it. With `AUTH_ENABLED=true`, every route except the
+health checks needs `Authorization: Bearer <Supabase access token>`: no token
+or a bad one gets 401, and a profile that isn't linked to your account gets
+403.
 
 | Area | Routes |
 |---|---|
-| Health | `GET /health`, `GET /db/health` |
+| Health | `GET /health`, `GET /db/health` (always open) |
+| Account | `GET /me` (who is signed in, and which profile is theirs) |
 | Jobs | `GET /jobs` (search, filters, sort, pagination), `GET /jobs/{job_id}` |
 | Matches and ranking | `GET /matches/{profile_id}`, `GET /rankings/{profile_id}` |
 | Dashboard | `GET /insights/{profile_id}?days=7\|30\|90`, `GET /news` |
@@ -416,7 +488,22 @@ of the dashboard, on every push and pull request to `master`
   by the backend and the worker. The browser only knows the API address.
 - **Resumes are not stored.** An uploaded resume is read in memory and
   discarded.
+- **Login (when turned on).** Supabase Auth stores the password and handles
+  rate limits, sessions and reset links; passwords never reach this project's
+  code. The website sends you to sign in; separately, the API checks every
+  request's token (signature, expiry, audience and issuer) and only serves
+  the profile linked to your account. Sign-ups are off, so only accounts you
+  create can sign in.
+- **No account hints.** A failed sign-in doesn't say whether the email or the
+  password was wrong, and "Forgot password?" answers the same way whether or
+  not the email has an account.
+- **Safe redirects.** After signing in you only ever return to a page on this
+  site, never to an address taken from a link.
+- **Browser protections.** Pages can't be shown inside other sites
+  (clickjacking), and send only the site's address as the referrer.
 - **Row-level security** is enabled on every user table in the database.
+  After migration 005, a profile and everything attached to it can be read
+  through Supabase's public key only by its signed-in owner.
 
 ## Documentation
 
