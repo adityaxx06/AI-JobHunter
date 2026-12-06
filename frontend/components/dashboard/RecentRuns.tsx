@@ -1,8 +1,9 @@
 "use client";
 
 // Run status: a "Last run" line for the sidebar card and a "Recent runs"
-// widget for the dashboard. Data comes from the worker's run history file,
-// so it still shows a failed run while the database is down. Every state has
+// widget for the dashboard. Data comes from the worker's run history (its file
+// on the same computer, so a failed run still shows while the database is
+// down, plus the run_history table for a hosted API). Every state has
 // a word next to its colour dot (never colour alone).
 import Link from "next/link";
 import { WidgetEmpty, Widget } from "@/components/dashboard/Widget";

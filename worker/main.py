@@ -408,8 +408,10 @@ def _run_daily(argv: list) -> None:
     except Exception as exc:
         # The dashboard shows the crash; the traceback still goes to the log.
         run_history.record_run(run_history.crash_entry(exc, started_at, options["live"]))
+        run_history.save_to_database()
         raise
     run_history.record_run(run_history.entry_from_result(result))
+    run_history.save_to_database()  # for an API hosted elsewhere (migration 006)
     _print_daily_summary(result)
     if result.failed:
         sys.exit(1)  # run_daily.ps1 passes this on, so Task Scheduler shows the run as failed

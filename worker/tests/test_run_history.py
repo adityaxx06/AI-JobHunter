@@ -11,6 +11,12 @@ from worker.pipelines.daily import DailyResult
 NOW = datetime(2026, 12, 5, 3, 18, 57, tzinfo=timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_database(monkeypatch):
+    """These tests never reach a real database, whatever the environment holds."""
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+
 def _result(**kw):
     base = dict(live=True, started_at=NOW, discovered=230, kept=180, persisted={"inserted": 12, "updated": 40},
                 digest_jobs=5, digest_news=2, digest_upcoming=1, digest_follow_ups=1,
@@ -88,10 +94,13 @@ def test_daily_command_records_each_run(monkeypatch, tmp_path, capsys):
 
     path = tmp_path / "history.json"
     monkeypatch.setenv("RUN_HISTORY_PATH", str(path))
+    copies = []
+    monkeypatch.setattr(run_history, "save_to_database", lambda runs=None: copies.append(runs) or True)
 
     monkeypatch.setattr(daily_module, "run_daily", lambda **kw: _result(started_at=datetime.now(timezone.utc)))
     cli._run_daily(["--daily", "--live"])
     assert run_history.load_runs(str(path))[0]["result"] == "ok"
+    assert len(copies) == 1  # copied to the database after the file
 
     def boom(**kw):
         raise ValueError("bad")
@@ -101,4 +110,77 @@ def test_daily_command_records_each_run(monkeypatch, tmp_path, capsys):
         cli._run_daily(["--daily"])
     latest = run_history.load_runs(str(path))[0]
     assert latest["result"] == "crashed" and latest["live"] is False
+    assert len(copies) == 2  # a crash is copied too
     capsys.readouterr()
+
+
+class _FakeDb:
+    """Stands in for worker.db.client: records statements, or fails on demand."""
+
+    def __init__(self, configured=True, error=None):
+        self.configured, self.error, self.statements = configured, error, []
+
+    def is_configured(self):
+        return self.configured
+
+    def transaction(self):
+        fake = self
+
+        class _Cursor:
+            def execute(self, sql, params):
+                fake.statements.append((sql, params))
+
+        class _Transaction:
+            def __enter__(self):
+                if fake.error:
+                    raise fake.error
+                return _Cursor()
+
+            def __exit__(self, *exc):
+                return False
+
+        return _Transaction()
+
+
+def _use_db(monkeypatch, fake):
+    from worker.db import client
+
+    monkeypatch.setattr(client, "is_configured", fake.is_configured)
+    monkeypatch.setattr(client, "transaction", fake.transaction)
+
+
+def test_newest_runs_are_copied_to_the_database(monkeypatch, tmp_path):
+    fake = _FakeDb()
+    _use_db(monkeypatch, fake)
+    runs = [{"started_at": f"2026-12-05T03:{n:02d}:00+00:00", "finished_at": None, "result": "ok"}
+            for n in range(run_history.MAX_RUNS + 5)]
+    runs.insert(1, {"result": "ok"})  # no start time: skipped
+    assert run_history.save_to_database(runs) is True
+    assert len(fake.statements) == run_history.MAX_RUNS - 1
+    sql, params = fake.statements[0]
+    assert "ON CONFLICT (started_at) DO NOTHING" in sql  # older copies stay as they are
+    assert params[0] == "2026-12-05T03:00:00+00:00" and json.loads(params[2])["result"] == "ok"
+
+    # With no list given it copies what the history file holds.
+    path = tmp_path / "history.json"
+    monkeypatch.setenv("RUN_HISTORY_PATH", str(path))
+    run_history.record_run(runs[0], str(path))
+    fake.statements.clear()
+    assert run_history.save_to_database() is True and len(fake.statements) == 1
+
+
+def test_database_copy_never_breaks_a_run(monkeypatch):
+    run = [{"started_at": "2026-12-05T03:00:00+00:00"}]
+    assert run_history.save_to_database(run) is False  # DATABASE_URL not set
+
+    _use_db(monkeypatch, _FakeDb(configured=False))
+    assert run_history.save_to_database(run) is False
+
+    class UndefinedTable(Exception):  # what psycopg raises before migration 006
+        pass
+
+    for error in (UndefinedTable("relation does not exist"), TimeoutError("pool timeout")):
+        _use_db(monkeypatch, _FakeDb(error=error))
+        assert run_history.save_to_database(run) is False
+    _use_db(monkeypatch, _FakeDb())
+    assert run_history.save_to_database([]) is False  # nothing to copy

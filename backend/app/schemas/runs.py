@@ -1,4 +1,4 @@
-"""Daily-run history for the dashboard's run status (read from a local file)."""
+"""Daily-run history for the dashboard's run status (history file + run_history table)."""
 
 from datetime import datetime
 from typing import List, Literal, Optional
@@ -26,5 +26,5 @@ class RunEntry(BaseModel):
 class RunListResponse(BaseModel):
     runs: List[RunEntry]
     count: int
-    # False until the first run writes the history file (or when it is unreadable).
+    # False while neither the history file nor the run_history table can be read.
     available: bool

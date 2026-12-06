@@ -108,7 +108,8 @@ turned on, every other page needs you to sign in (email and password, with a
 
 The sidebar shows when the next email digest is due and how the last run
 went: done, failed, or missed (for example, the laptop was off at 08:00).
-Every run is recorded in `automation/logs/run_history.json`.
+Every run is recorded in `automation/logs/run_history.json` and, after
+migration 006, copied to the database so a hosted API can show it too.
 
 Light and dark themes, a `Ctrl+K` quick search, and layouts that work on a
 phone.
@@ -251,6 +252,8 @@ In the Supabase SQL editor, run these files in order:
 5. `supabase/seed.sql`: a sample fresher profile that the dashboard uses
 6. `supabase/migrations/005_login_owner.sql`: one profile per account and
    owner-only row-level security. Needed for login; harmless without it
+7. `supabase/migrations/006_run_history.sql`: the daily-run history, so an
+   API hosted elsewhere (for example on Vercel) can show the run status
 
 Then copy the database connection string into `.env` as `DATABASE_URL`.
 
@@ -457,7 +460,7 @@ or a bad one gets 401, and a profile that isn't linked to your account gets
 | Applications | `GET` / `POST /applications/{profile_id}`, `GET` / `PATCH` / `DELETE /applications/{profile_id}/{job_id}` |
 | Profile | `GET` / `PATCH /profiles/{profile_id}`; add, edit and remove skills, roles and locations; `POST /profiles/{profile_id}/resume/parse` |
 | Apply kit | `POST /apply-kit/{profile_id}/{job_id}` (one Gemini call per request) |
-| Digest runs | `GET /runs` (recent runs, read from `automation/logs/run_history.json`) |
+| Digest runs | `GET /runs` (recent runs, from `automation/logs/run_history.json` and the `run_history` table) |
 
 ## Running tests
 

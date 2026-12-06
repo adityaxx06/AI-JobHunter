@@ -8,6 +8,11 @@ counts and fixed status words only: never addresses, keys or raw errors.
 Writing the history must never break a run, so every failure here is logged
 and swallowed. The write is atomic (temp file + replace), so the dashboard
 never reads half a file.
+
+An API hosted elsewhere (Vercel) can't read that file, so ``save_to_database``
+then copies the newest entries into public.run_history (migration 006). The
+first copy brings the older entries along; ones already there are left as
+they are.
 """
 
 import json
@@ -130,4 +135,37 @@ def record_run(entry: dict, path: Optional[str] = None) -> bool:
         return True
     except Exception as exc:
         logger.warning("run history not saved: %s", type(exc).__name__)
+        return False
+
+
+_INSERT_RUN = (
+    "INSERT INTO public.run_history (started_at, finished_at, entry) "
+    "VALUES (%s, %s, %s::jsonb) ON CONFLICT (started_at) DO NOTHING"
+)
+
+
+def save_to_database(runs: Optional[list] = None) -> bool:
+    """Copy the newest ``MAX_RUNS`` entries into public.run_history.
+
+    Returns False (and logs) when the database isn't set up or reachable, or
+    migration 006 hasn't been applied; never raises.
+    """
+    try:
+        from worker.db import client as db
+
+        if not db.is_configured():
+            return False
+        runs = load_runs() if runs is None else runs
+        rows = [run for run in runs[:MAX_RUNS] if isinstance(run, dict) and run.get("started_at")]
+        if not rows:
+            return False
+        with db.transaction() as cur:
+            for run in rows:
+                cur.execute(_INSERT_RUN, (run["started_at"], run.get("finished_at"), json.dumps(run)))
+        return True
+    except Exception as exc:
+        if type(exc).__name__ == "UndefinedTable":
+            logger.info("run history kept in the file only: apply migration 006 to copy it to the database")
+        else:
+            logger.warning("run history not copied to the database: %s", type(exc).__name__)
         return False
