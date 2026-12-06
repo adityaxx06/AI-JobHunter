@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { Brand } from "@/components/landing/Brand";
 import { DashboardPreview } from "@/components/landing/DashboardPreview";
+import { SiteCredit } from "@/components/layout/SiteCredit";
 import {
   ApplicationsIcon,
   ArrowRightIcon,
@@ -209,14 +210,17 @@ export function Landing({ loginEnabled, signedIn }: { loginEnabled: boolean; sig
       </main>
 
       <footer className="border-t border-line/70">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-fog sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex items-center gap-3">
-            <Brand />
-            <span className="hidden text-fog-dim sm:inline">Personal job intelligence</span>
+        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+          <div className="flex flex-col gap-4 py-8 text-sm text-fog sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <Brand />
+              <span className="hidden text-fog-dim sm:inline">Personal job intelligence</span>
+            </div>
+            <Link href={action.href} className="font-medium text-accent-soft underline-offset-4 hover:underline">
+              {action.label}
+            </Link>
           </div>
-          <Link href={action.href} className="font-medium text-accent-soft underline-offset-4 hover:underline">
-            {action.label}
-          </Link>
+          <SiteCredit className="border-t border-line/70 py-5" />
         </div>
       </footer>
     </div>

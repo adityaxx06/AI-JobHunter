@@ -154,6 +154,14 @@ h1, h2, h3 {
   background-size: 800px 100%;
 }
 
+/* Phones: the job page's Apply bar is fixed to the bottom of the screen, so
+   the app footer leaves room under it whenever that bar is on the page. */
+@media (max-width: 1023.98px) {
+  body:has([data-phone-bar]) .app-footer {
+    padding-bottom: 6rem;
+  }
+}
+
 /* Respect users who prefer reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *,

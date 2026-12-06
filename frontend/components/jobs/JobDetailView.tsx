@@ -225,7 +225,7 @@ export function JobDetailView({
 
   return (
     <>
-      <div className="animate-rise pb-24 lg:pb-0">
+      <div className="animate-rise">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
           {/* Header */}
           <section aria-labelledby="job-title" className="card p-5 sm:p-6">
@@ -419,8 +419,9 @@ export function JobDetailView({
 
       {/* Phones: Apply stays one tap away; after Quick apply the bar asks "Did you apply?".
           It sits outside .animate-rise: that animation leaves a transform behind,
-          which would pin the bar to the end of the page instead of the screen. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-line bg-ink-900/95 px-4 py-3 backdrop-blur lg:hidden">
+          which would pin the bar to the end of the page instead of the screen.
+          data-phone-bar: the app footer leaves room for it (globals.css). */}
+      <div data-phone-bar className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-line bg-ink-900/95 px-4 py-3 backdrop-blur lg:hidden">
         {askOnPhone ? (
           <>
             <p className={cn("min-w-0 flex-1 text-sm font-medium", appError ? "text-danger" : "text-zinc-100")}>

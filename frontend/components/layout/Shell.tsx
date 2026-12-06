@@ -1,14 +1,15 @@
 "use client";
 
 // Persistent application frame (mounted once in the root layout):
-// collapsible desktop sidebar, mobile slide-over menu, header and
-// the Ctrl+K palette. Pages render only their own content.
+// collapsible desktop sidebar, mobile slide-over menu, header, the credit
+// footer and the Ctrl+K palette. Pages render only their own content.
 import { AnimatePresence, motion } from "framer-motion";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { Header } from "@/components/layout/Header";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { SiteCredit } from "@/components/layout/SiteCredit";
 import { cn } from "@/lib/utils";
 import { OPEN_SEARCH_EVENT } from "@/lib/quickSearch";
 
@@ -99,9 +100,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <Sidebar collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
       </div>
 
-      <div className={cn("relative z-10 transition-[padding] duration-300", collapsed ? "lg:pl-[84px]" : "lg:pl-[252px]")}>
+      <div
+        className={cn(
+          "relative z-10 flex min-h-screen flex-col transition-[padding] duration-300",
+          collapsed ? "lg:pl-[84px]" : "lg:pl-[252px]",
+        )}
+      >
         <Header onMenu={() => setMenuOpen(true)} onSearch={() => setPaletteOpen(true)} />
-        <main className="mx-auto w-full max-w-[1400px] px-4 pb-16 pt-4 sm:px-6 lg:px-6 lg:pt-5">{children}</main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-12 pt-4 sm:px-6 lg:px-6 lg:pt-5">{children}</main>
+        {/* .app-footer: globals.css makes room for the job page's phone Apply bar. */}
+        <footer className="app-footer mx-auto w-full max-w-[1400px] px-4 pb-6 sm:px-6 lg:px-6">
+          <SiteCredit className="border-t border-line/70 pt-5" />
+        </footer>
       </div>
 
       <CommandPalette open={paletteOpen} onClose={closePalette} />
