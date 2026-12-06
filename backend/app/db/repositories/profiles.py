@@ -47,6 +47,12 @@ def _profile_cols() -> str:
     return _PROFILE_COLS + (", projects_experience" if supports_projects_experience() else "")
 
 
+def profile_ids_for_user(user_id: str) -> list:
+    """Ids of the profiles linked to a Supabase account (profiles.user_id)."""
+    rows = db.fetch_all("SELECT id FROM public.profiles WHERE user_id = %s", (user_id,))
+    return [str(row["id"]) for row in rows]
+
+
 def get_profile(profile_id: str) -> Optional[dict]:
     """Fetch one profile by id (None when not found)."""
     return db.fetch_one(
