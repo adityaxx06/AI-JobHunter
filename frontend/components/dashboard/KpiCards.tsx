@@ -2,7 +2,9 @@
 
 // The three headline cards across the top of the dashboard: new jobs (with
 // the change vs the previous period), jobs the AI recommends applying to,
-// and the average match score as a half-circle meter.
+// and the average match score as a half-circle meter. Phones get the same
+// three numbers as one compact strip (KpiStrip) instead.
+import Link from "next/link";
 import { Widget, WidgetLink } from "@/components/dashboard/Widget";
 import { HalfMeter } from "@/components/ui/HalfMeter";
 import { TrendDownIcon, TrendUpIcon } from "@/components/ui/icons";
@@ -76,6 +78,60 @@ export function ApplyReadyCard({ insights }: { insights: InsightsResponse }) {
         ))}
       </ul>
     </Widget>
+  );
+}
+
+/** Phones: the three headline numbers side by side in one card, each a link. */
+export function KpiStrip({ insights, className }: { insights: InsightsResponse; className?: string }) {
+  const { jobs_in_period: current, jobs_previous_period: previous } = insights;
+  const delta = periodDelta(current, previous);
+  const sign = delta.change > 0 ? "+" : "";
+  const average = insights.average_match;
+  const cell = "flex min-w-0 flex-col px-3 py-3.5 transition-colors hover:bg-ink-850 first:rounded-l-2xl last:rounded-r-2xl";
+  const label = "truncate text-xs font-medium text-fog";
+  const value = "mt-1 text-[26px] font-semibold leading-none tracking-tight text-zinc-50";
+  const detail = "mt-1.5 truncate text-[11px] text-fog-dim";
+  return (
+    <section aria-label="Headline numbers" className={cn("card grid grid-cols-3 divide-x divide-line-soft", className)}>
+      <Link href="/jobs" className={cell}>
+        <span className={label}>New jobs</span>
+        <span className={value}>
+          <CountUp value={current} className="normal-nums" />
+        </span>
+        <span
+          className={cn(
+            detail,
+            "inline-flex items-center gap-0.5 font-semibold",
+            delta.direction === "up" ? "text-positive" : delta.direction === "down" ? "text-danger" : "",
+          )}
+        >
+          {delta.direction === "up" ? <TrendUpIcon size={12} /> : delta.direction === "down" ? <TrendDownIcon size={12} /> : null}
+          {delta.direction === "flat" ? "No change" : `${sign}${delta.change.toLocaleString("en-IN")}`}
+          <span className="sr-only"> vs the {insights.days} days before</span>
+        </span>
+      </Link>
+      <Link href="/jobs?rec=APPLY" className={cell}>
+        <span className={label}>AI says apply</span>
+        <span className={value}>
+          <CountUp value={countOf(insights.recommendations, "APPLY")} className="normal-nums" />
+        </span>
+        <span className={detail}>of {insights.analyzed_jobs} analysed</span>
+      </Link>
+      <Link href="/jobs?sort=match" className={cell}>
+        <span className={label}>Avg match</span>
+        <span className={value}>
+          {average === null ? "—" : average}
+          {average === null ? null : <span className="text-sm text-fog">%</span>}
+        </span>
+        {average === null ? (
+          <span className={detail}>none analysed</span>
+        ) : (
+          <span className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-chart-track" aria-hidden="true">
+            <span className="block h-full rounded-full bg-chart" style={{ width: `${Math.max(0, Math.min(100, average))}%` }} />
+          </span>
+        )}
+      </Link>
+    </section>
   );
 }
 

@@ -24,8 +24,9 @@ export function Widget({
   children: React.ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className={cn("card flex min-w-0 flex-col p-5", className)}>
-      <div className="flex items-start justify-between gap-3">
+    <section aria-labelledby={id} className={cn("card flex min-w-0 flex-col p-4 sm:p-5", className)}>
+      {/* The action drops under the title when both don't fit on one line (phones). */}
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="min-w-0">
           <h2 id={id} className="widget-title">
             {title}

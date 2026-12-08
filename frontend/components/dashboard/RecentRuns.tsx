@@ -6,6 +6,7 @@
 // down, plus the run_history table for a hosted API). Every state has
 // a word next to its colour dot (never colour alone).
 import Link from "next/link";
+import { useState } from "react";
 import { WidgetEmpty, Widget } from "@/components/dashboard/Widget";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useRunHistory } from "@/hooks/useRunHistory";
@@ -64,9 +65,13 @@ export function LastRunStatus({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** Dashboard widget: the last 7 runs, newest first. */
+/** Runs a phone shows before "Show all". */
+const PHONE_RUNS = 3;
+
+/** Dashboard widget: the last 7 runs, newest first (the first 3 on phones until asked). */
 export function RecentRuns({ className }: { className?: string }) {
   const history = useRunHistory();
+  const [showAll, setShowAll] = useState(false);
   const state = runState(history.runs);
   const runs = history.runs.slice(0, 7);
 
@@ -98,28 +103,51 @@ export function RecentRuns({ className }: { className?: string }) {
           No runs recorded yet. The next scheduled run ({nextDigestLabel(new Date())}) will show up here.
         </WidgetEmpty>
       ) : (
-        <ul className="divide-y divide-line-soft">
-          {runs.map((run, index) => (
-            <li key={`${run.started_at}-${index}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
-              <span className="flex w-20 shrink-0 items-center gap-2 text-sm font-medium text-zinc-100">
-                <Dot tone={run.result} />
-                {RUN_RESULT_LABELS[run.result]}
-              </span>
-              <span className="flex w-56 shrink-0 items-center gap-2 whitespace-nowrap text-sm text-zinc-200">
-                {runTimeLabel(run.started_at)}
-                {!run.live ? (
-                  <span className="whitespace-nowrap rounded bg-ink-850 px-1.5 py-px text-[10px] font-medium text-fog">Test run</span>
+        <>
+          <ul id="recent-runs-list" className="divide-y divide-line-soft">
+            {runs.map((run, index) => (
+              <li
+                key={`${run.started_at}-${index}`}
+                className={cn(
+                  "flex-wrap items-center gap-x-4 gap-y-1 py-2.5",
+                  index >= PHONE_RUNS && !showAll ? "hidden sm:flex" : "flex",
+                )}
+              >
+                <span className="flex w-20 shrink-0 items-center gap-2 text-sm font-medium text-zinc-100">
+                  <Dot tone={run.result} />
+                  {RUN_RESULT_LABELS[run.result]}
+                </span>
+                <span className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-zinc-200 sm:w-56">
+                  {runTimeLabel(run.started_at)}
+                  {!run.live ? (
+                    <span className="whitespace-nowrap rounded bg-ink-850 px-1.5 py-px text-[10px] font-medium text-fog">Test run</span>
+                  ) : null}
+                </span>
+                <span className={cn("min-w-0 flex-1 basis-56 text-sm", run.result === "ok" ? "text-fog" : "text-danger")}>
+                  {runSummary(run)}
+                  {/* Phones: the count runs on in the same line, so every row wraps alike. */}
+                  {run.result === "ok" ? (
+                    <span className="text-xs tabular-nums text-fog-dim sm:hidden"> · {run.found} found</span>
+                  ) : null}
+                </span>
+                {run.result === "ok" ? (
+                  <span className="hidden shrink-0 text-xs tabular-nums text-fog-dim sm:inline">{run.found} found</span>
                 ) : null}
-              </span>
-              <span className={cn("min-w-0 flex-1 basis-56 text-sm", run.result === "ok" ? "text-fog" : "text-danger")}>
-                {runSummary(run)}
-              </span>
-              {run.result === "ok" ? (
-                <span className="shrink-0 text-xs tabular-nums text-fog-dim">{run.found} found</span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+          {runs.length > PHONE_RUNS ? (
+            <button
+              type="button"
+              onClick={() => setShowAll((value) => !value)}
+              aria-expanded={showAll}
+              aria-controls="recent-runs-list"
+              className="mt-1 w-full rounded-lg py-2 text-[13px] font-semibold text-accent-soft transition-colors hover:bg-ink-850 sm:hidden"
+            >
+              {showAll ? "Show fewer" : `Show all ${runs.length} runs`}
+            </button>
+          ) : null}
+        </>
       )}
     </Widget>
   );

@@ -11,6 +11,7 @@ import { CompanyAvatar } from "@/components/ui/motion";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { locationHref, locationLabel } from "@/lib/insights";
 import { displayTitle, storyTime, timeAgo } from "@/lib/news";
+import { cn } from "@/lib/utils";
 import type { InsightsResponse } from "@/types/insights";
 import type { RankedJob } from "@/types/job";
 
@@ -22,12 +23,14 @@ function Tile({
   value,
   detail,
   href,
+  className,
 }: {
   label: string;
   icon: React.ReactNode;
   value: React.ReactNode;
   detail: React.ReactNode;
   href?: string;
+  className?: string;
 }) {
   const body = (
     <>
@@ -40,11 +43,11 @@ function Tile({
     </>
   );
   return href ? (
-    <Link href={href} className="card card-hover block min-w-0 p-4">
+    <Link href={href} className={cn("card card-hover block min-w-0 p-4", className)}>
       {body}
     </Link>
   ) : (
-    <div className="card min-w-0 p-4">{body}</div>
+    <div className={cn("card min-w-0 p-4", className)}>{body}</div>
   );
 }
 
@@ -60,9 +63,11 @@ export function HighlightTiles({
 }) {
   const company = insights.top_companies[0] ?? null;
 
+  // Phones: the company (long names) gets a full row, the other two share one.
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
       <Tile
+        className="col-span-2 sm:col-span-1"
         label="Top hiring company"
         icon={<BuildingIcon size={13} />}
         value={company ? company.name : "—"}

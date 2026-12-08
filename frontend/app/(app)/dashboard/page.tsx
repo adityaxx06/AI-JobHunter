@@ -1,7 +1,7 @@
 "use client";
 
 // Main dashboard: a grid of widget cards.
-//   Row 1  new jobs · recommended to apply · match quality (meter)
+//   Row 1  new jobs · recommended to apply · match quality (meter); one strip on phones
 //   Row 2  top matches list | jobs-found chart + highlight tiles
 //   Row 3  hiring news · where the jobs are · skills to learn
 // The period switch at the top scopes every insight widget below it. Handles
@@ -11,7 +11,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { DashboardError } from "@/components/dashboard/DashboardError";
 import { HighlightTiles, LocationBars, NewsSummary, SkillsToLearn } from "@/components/dashboard/InsightWidgets";
 import { JobsFoundChart } from "@/components/dashboard/JobsFoundChart";
-import { ApplyReadyCard, MatchQualityCard, NewJobsCard } from "@/components/dashboard/KpiCards";
+import { ApplyReadyCard, KpiStrip, MatchQualityCard, NewJobsCard } from "@/components/dashboard/KpiCards";
 import { RecentRuns } from "@/components/dashboard/RecentRuns";
 import { TopMatchesList } from "@/components/dashboard/TopMatchesList";
 import { WidgetEmpty } from "@/components/dashboard/Widget";
@@ -65,21 +65,24 @@ export default function DashboardPage() {
       </div>
 
       <div className={cn("mt-4 space-y-4 transition-opacity duration-200", refreshing && insights && "opacity-60")}>
-        {/* Row 1: headline numbers */}
+        {/* Row 1: headline numbers (one compact strip on phones) */}
         {loading ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {[0, 1, 2].map((key) => (
-              <CardSkeleton key={key} />
+              <CardSkeleton key={key} className={key > 0 ? "hidden md:block" : undefined} />
             ))}
           </div>
         ) : insightsStatus === "error" ? (
           <WidgetEmpty>Insights couldn&apos;t load right now. Top matches below still work; try again in a moment.</WidgetEmpty>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <NewJobsCard insights={insights} />
-            <ApplyReadyCard insights={insights} />
-            <MatchQualityCard insights={insights} />
-          </div>
+          <>
+            <KpiStrip insights={insights} className="md:hidden" />
+            <div className="hidden gap-4 md:grid md:grid-cols-3">
+              <NewJobsCard insights={insights} />
+              <ApplyReadyCard insights={insights} />
+              <MatchQualityCard insights={insights} />
+            </div>
+          </>
         )}
 
         {/* Row 2: matches | chart + tiles */}

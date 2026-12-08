@@ -2,7 +2,8 @@
 
 // Top matches as a compact list: company initials, role, company/location,
 // match score. Hovering (or focusing) a row tints it and reveals Save /
-// Details / Apply; on touch screens the actions are always visible.
+// Details / Apply; on touch screens the actions are always visible. Phones
+// give the title two lines and keep only Save (the row itself opens the job).
 import Link from "next/link";
 import { useApplicationStatus } from "@/components/applications/ApplicationStatusContext";
 import { Widget, WidgetEmpty, WidgetLink } from "@/components/dashboard/Widget";
@@ -72,7 +73,7 @@ export function TopMatchesList({
                 <div className="min-w-0 flex-1">
                   <Link
                     href={`/jobs/${job.job_id}`}
-                    className="block truncate text-sm font-semibold text-zinc-100 outline-none after:absolute after:inset-0 after:rounded-xl"
+                    className="text-sm font-semibold text-zinc-100 outline-none after:absolute after:inset-0 after:rounded-xl max-sm:line-clamp-2 max-sm:leading-snug sm:block sm:truncate"
                   >
                     {job.title ?? "Untitled role"}
                   </Link>
@@ -97,7 +98,7 @@ export function TopMatchesList({
                       rel="noopener noreferrer"
                       aria-label={`Apply for ${job.title ?? "this role"} (opens in a new tab)`}
                       title="Apply (opens in a new tab)"
-                      className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-line bg-ink-900 text-fog transition-colors hover:text-zinc-100"
+                      className="hidden h-[34px] w-[34px] items-center justify-center rounded-lg border border-line bg-ink-900 text-fog transition-colors hover:text-zinc-100 sm:flex"
                     >
                       <ExternalIcon size={14} />
                     </a>
