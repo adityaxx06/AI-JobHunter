@@ -16,14 +16,16 @@ export interface NavEntry {
   icon: (props: { size?: number; className?: string }) => React.JSX.Element;
   /** "news": honey badge with unread stories. "saved": quiet count of saved jobs. */
   badge?: "news" | "saved";
+  /** Short label for the phone tab bar; entries without one stay in the menu only. */
+  tab?: string;
 }
 
 export const NAV: NavEntry[] = [
-  { label: "Dashboard", href: "/dashboard", description: "Overview and top matches", icon: DashboardIcon },
-  { label: "Jobs", href: "/jobs", description: "Search and filter every job", icon: BriefcaseIcon },
-  { label: "News", href: "/news", description: "Company hiring announcements", icon: NewsIcon, badge: "news" },
-  { label: "Saved", href: "/saved", description: "Jobs you bookmarked for later", icon: BookmarkIcon, badge: "saved" },
-  { label: "Applications", href: "/applications", description: "Track where you applied", icon: ApplicationsIcon },
+  { label: "Dashboard", href: "/dashboard", description: "Overview and top matches", icon: DashboardIcon, tab: "Dashboard" },
+  { label: "Jobs", href: "/jobs", description: "Search and filter every job", icon: BriefcaseIcon, tab: "Jobs" },
+  { label: "News", href: "/news", description: "Company hiring announcements", icon: NewsIcon, badge: "news", tab: "News" },
+  { label: "Saved", href: "/saved", description: "Jobs you bookmarked for later", icon: BookmarkIcon, badge: "saved", tab: "Saved" },
+  { label: "Applications", href: "/applications", description: "Track where you applied", icon: ApplicationsIcon, tab: "Tracker" },
   { label: "Profile", href: "/profile", description: "Skills and preferences", icon: UserIcon },
 ];
 

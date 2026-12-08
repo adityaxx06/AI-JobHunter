@@ -154,11 +154,18 @@ h1, h2, h3 {
   background-size: 800px 100%;
 }
 
-/* Phones: the job page's Apply bar is fixed to the bottom of the screen, so
-   the app footer leaves room under it whenever that bar is on the page. */
+/* Phones: the tab bar (or, on a job's page, its Apply bar) is fixed to the
+   bottom of the screen, so the footer and the toasts stay clear of it. */
 @media (max-width: 1023.98px) {
+  body:has([data-tab-bar]) .app-footer {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
   body:has([data-phone-bar]) .app-footer {
     padding-bottom: 6rem;
+  }
+  body:has([data-tab-bar]) .toast-stack,
+  body:has([data-phone-bar]) .toast-stack {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
   }
 }
 
