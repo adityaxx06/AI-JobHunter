@@ -29,15 +29,21 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   GBP: "£",
 };
 
+/**
+ * Short, exact amount: rupees from one lakh up in lakhs (₹4.5L, ₹12.34L),
+ * whole thousands as k (₹25k), anything else in full. Whole thousands keep
+ * a lakh figure to two decimals at most, so nothing is ever rounded.
+ */
 function compactAmount(value: number, currency: string): string {
   const symbol = CURRENCY_SYMBOLS[currency] ?? `${currency} `;
-  if (currency === "INR" && value >= 100000 && value % 100000 === 0) {
-    return `${symbol}${value / 100000}L`;
+  const wholeThousands = value >= 1000 && value % 1000 === 0;
+  if (currency === "INR" && value >= 100000 && wholeThousands) {
+    return `${symbol}${Number((value / 100000).toFixed(2))}L`;
   }
-  if (value >= 1000 && value % 1000 === 0) {
+  if (wholeThousands) {
     return `${symbol}${value / 1000}k`;
   }
-  return `${symbol}${value.toLocaleString("en-US")}`;
+  return `${symbol}${value.toLocaleString(currency === "INR" ? "en-IN" : "en-US")}`;
 }
 
 /**
