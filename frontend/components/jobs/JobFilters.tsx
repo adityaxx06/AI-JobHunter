@@ -3,8 +3,10 @@
 // Filter card for the job explorer. Top line: search and sort. Below it the
 // filters people use most as one-tap buttons (work mode, recommendation,
 // minimum match); role, location, trust and job type sit behind
-// "More filters". Every control is a labelled native element or a radio
-// group, so the whole card works from the keyboard.
+// "More filters". On phones the one-tap buttons sit behind it too (the
+// button is called "Filters" there and counts every filter in use), so the
+// jobs start on the first screen. Every control is a labelled native element
+// or a radio group, so the whole card works from the keyboard.
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Segmented } from "@/components/ui/Segmented";
@@ -123,6 +125,7 @@ export function JobFilters({
   locationOptions: string[];
 }) {
   const moreActive = [values.role, values.location, values.trust, values.employment].filter(Boolean).length;
+  const quickActive = [values.remote && values.remote !== "all", values.rec, values.match].filter(Boolean).length;
   // Opens by itself when a deep link already uses one of the hidden filters.
   const [moreOpen, setMoreOpen] = useState(moreActive > 0);
 
@@ -154,9 +157,15 @@ export function JobFilters({
             className={cn("btn-ghost shrink-0 py-2.5", moreOpen && "border-accent/50 bg-accent/[0.08]")}
           >
             <SlidersIcon size={15} />
-            More filters
+            <span className="sm:hidden">Filters</span>
+            <span className="hidden sm:inline">More filters</span>
+            {moreActive + quickActive > 0 ? (
+              <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-ink sm:hidden">
+                {moreActive + quickActive}
+              </span>
+            ) : null}
             {moreActive > 0 ? (
-              <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-ink">
+              <span className="hidden rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-accent-ink sm:inline">
                 {moreActive}
               </span>
             ) : null}
@@ -165,8 +174,8 @@ export function JobFilters({
         </div>
       </div>
 
-      {/* One-tap filters */}
-      <div className="flex flex-wrap items-start gap-x-6 gap-y-3 sm:items-center">
+      {/* One-tap filters (on phones only while the filters are open) */}
+      <div className={cn("flex-wrap items-start gap-x-6 gap-y-3 sm:flex sm:items-center", moreOpen ? "flex" : "hidden")}>
         <QuickFilter label="Work mode">
           <Segmented
             label="Work mode"

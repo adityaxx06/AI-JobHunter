@@ -99,7 +99,7 @@ export function JobCard({
   const subtitle = [job.company ?? "Company not listed", workMode].filter(Boolean).join(" · ");
 
   return (
-    <article className="card card-hover group relative flex h-full min-w-0 flex-col p-5">
+    <article className="card card-hover group relative flex h-full min-w-0 flex-col p-4 sm:p-5">
       {/* Head: avatar, title, match */}
       <div className="flex items-start gap-3">
         <CompanyAvatar name={job.company ?? job.title} size={40} className="rounded-full" />
