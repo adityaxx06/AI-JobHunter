@@ -148,7 +148,7 @@ export default function ApplicationsPage() {
             <dd className="mt-1 text-2xl font-semibold leading-none tracking-tight text-zinc-50 sm:text-[28px]">
               {status === "loading" ? "—" : <CountUp value={tile.value} className="normal-nums" />}
             </dd>
-            <dd className="mt-1.5 truncate text-[11px] text-fog-dim sm:text-xs">{tile.hint}</dd>
+            <dd className="mt-1.5 text-[11px] text-fog-dim max-sm:line-clamp-2 max-sm:leading-snug sm:truncate sm:text-xs">{tile.hint}</dd>
           </div>
         ))}
       </dl>

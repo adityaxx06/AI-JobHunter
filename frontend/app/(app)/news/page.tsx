@@ -120,12 +120,12 @@ export default function NewsPage() {
           { label: "Companies", value: facets.companies.length, hint: "announcing hiring" },
           { label: "New", value: newCount, hint: "since your last visit" },
         ].map((stat) => (
-          <div key={stat.label} className="card min-w-0 px-4 py-3.5 sm:px-5 sm:py-4">
+          <div key={stat.label} className="card min-w-0 px-3 py-3 sm:px-5 sm:py-4">
             <dt className="text-xs font-medium text-fog sm:text-sm">{stat.label}</dt>
             <dd className="mt-1 text-2xl font-semibold leading-none tracking-tight text-zinc-50 sm:text-[28px]">
               {status === "loading" && stat.value === 0 ? "—" : <CountUp value={stat.value} className="normal-nums" />}
             </dd>
-            <dd className="mt-1.5 truncate text-[11px] text-fog-dim sm:text-xs">{stat.hint}</dd>
+            <dd className="mt-1.5 text-[11px] text-fog-dim max-sm:line-clamp-2 max-sm:leading-snug sm:truncate sm:text-xs">{stat.hint}</dd>
           </div>
         ))}
       </dl>
@@ -140,7 +140,7 @@ export default function NewsPage() {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search companies, roles or keywords…"
+              placeholder="Search companies or roles…"
               maxLength={100}
               className="w-full rounded-lg border border-line bg-ink-900 py-2 pl-9 pr-9 text-sm text-zinc-100 placeholder:text-fog-dim focus:border-accent/60 focus:outline-none focus:ring-2 focus:ring-accent/20"
             />
@@ -175,7 +175,7 @@ export default function NewsPage() {
           ]}
           value={type}
           onChange={setType}
-          className="w-fit flex-wrap sm:flex-nowrap"
+          className="w-fit"
         />
 
         {companyChips.length > 0 ? (

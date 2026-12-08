@@ -94,15 +94,25 @@ export default function SavedPage() {
       <dl className="grid grid-cols-3 gap-3 sm:gap-4">
         {[
           { label: "Saved", value: visible.length, hint: "jobs bookmarked" },
-          { label: "AI says apply", value: applyCount, hint: "strong fits among them" },
+          // A third of a small phone fits about ten characters, so this one has a short label there.
+          { label: "AI says apply", phoneLabel: "AI picks", value: applyCount, hint: "strong fits among them" },
           { label: "Applied", value: trackedCount, hint: "already on your board" },
         ].map((stat) => (
-          <div key={stat.label} className="card min-w-0 px-4 py-3.5 sm:px-5 sm:py-4">
-            <dt className="text-xs font-medium text-fog sm:text-sm">{stat.label}</dt>
+          <div key={stat.label} className="card min-w-0 px-3 py-3 sm:px-5 sm:py-4">
+            <dt className="text-xs font-medium text-fog sm:text-sm">
+              {stat.phoneLabel ? (
+                <>
+                  <span className="sm:hidden">{stat.phoneLabel}</span>
+                  <span className="hidden sm:inline">{stat.label}</span>
+                </>
+              ) : (
+                stat.label
+              )}
+            </dt>
             <dd className="mt-1 text-2xl font-semibold leading-none tracking-tight text-zinc-50 sm:text-[28px]">
               {status === "loading" ? "—" : <CountUp value={stat.value} className="normal-nums" />}
             </dd>
-            <dd className="mt-1.5 truncate text-[11px] text-fog-dim sm:text-xs">{stat.hint}</dd>
+            <dd className="mt-1.5 text-[11px] text-fog-dim max-sm:line-clamp-2 max-sm:leading-snug sm:truncate sm:text-xs">{stat.hint}</dd>
           </div>
         ))}
       </dl>
