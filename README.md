@@ -2,6 +2,8 @@
 
 # AI-JobHunter
 
+**Live Link :** https://ai-job-hunter-olive.vercel.app/
+
 **An AI-powered job and internship radar for India.**
 
 It finds fresher jobs and internships twice a day, scores each one against
